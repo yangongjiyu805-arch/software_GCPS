@@ -327,7 +327,7 @@ def carbon_calculate(mode: str, distance_km: Decimal, db:Session=Depends(get_db)
 def add_trip(payload:TripIn,u:User=Depends(require_role('resident')),db:Session=Depends(get_db)):
     trip=submit_trip(db,u.id,payload.client_trip_id,payload.mode,payload.distance_km,
                      payload.source,payload.evidence_reference)
-    process_pending(db)
+    process_pending(db,limit=1,kind='TripSubmitted',ref_id=trip.id)
     db.refresh(trip)
     db.refresh(u)
     return {'trip':serial_trip(trip),'balance':u.balance}
@@ -400,7 +400,7 @@ def merchants(u:User=Depends(require_role('resident')),db:Session=Depends(get_db
 @app.post('/api/redemptions')
 def create_redemption(payload:RedemptionIn,u:User=Depends(require_role('resident')),db:Session=Depends(get_db)):
     result=redeem(db,u.id,payload.product_id,payload.request_id)
-    process_pending(db)
+    process_pending(db,limit=1,kind='RedemptionCreated',ref_id=result.id)
     db.refresh(result);db.refresh(u)
     return {'redemption':serial_redemption(result),'balance':u.balance}
 
@@ -422,7 +422,7 @@ def my_redemption_detail(redemption_id:int,u:User=Depends(require_role('resident
 def refund_my_redemption(redemption_id:int,u:User=Depends(require_role('resident')),db:Session=Depends(get_db)):
     row=owned_redemption(db,u.id,redemption_id)
     if row.status=='PROCESSING':
-        process_pending(db)
+        process_pending(db,limit=1,kind='RedemptionCreated',ref_id=row.id)
         db.refresh(row)
     result=refund_redemption(db,u.id,redemption_id)
     db.refresh(u)

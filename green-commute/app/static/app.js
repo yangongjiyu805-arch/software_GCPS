@@ -52,7 +52,7 @@ function logout(){
   sessionStorage.removeItem('gg_token');
   state.controller.abort();
   Object.assign(state,{token:null,user:null,page:null,session:state.session+1,controller:new AbortController(),
-    pendingTrip:null,lastTrip:null,tripSubmitting:false,aiHistory:[],aiDraft:'',aiRequest:null,drawAssistant:null,selectedSupportId:null});
+    pendingTrip:null,lastTrip:null,lastRedemption:null,tripSubmitting:false,aiHistory:[],aiDraft:'',aiRequest:null,drawAssistant:null,selectedSupportId:null});
   document.querySelectorAll('.page').forEach(page=>{page.hidden=true;page.replaceChildren()});
   document.querySelectorAll('dialog').forEach(dialog=>{dialog.close();dialog.replaceChildren()});
   $('#nav').replaceChildren();
@@ -114,7 +114,7 @@ const head=(tag,title,sub,right='')=>`<div class="page-head"><div><div class="ey
 const stat=(label,val,caption,icon)=>`<div class="stat-card"><div class="stat-top"><span class="stat-title">${label}</span><span class="stat-icon">${icon}</span></div><div class="stat-value">${val}</div><div class="stat-caption">${caption}</div></div>`;
 const modeZh={bus:'公交车',metro:'地铁',bike:'骑行',walk:'步行'};
 const render={
- async dashboard(){await refreshUser();const [trips,data]=await Promise.all([api('/trips'),api('/wallet')]);const total=trips.reduce((s,t)=>s+t.saved_kg,0);const dist=trips.reduce((s,t)=>s+t.distance_km,0);const days=[];for(let i=6;i>=0;i--){let d=new Date;d.setDate(d.getDate()-i);days.push({key:d.toISOString().slice(0,10),label:['日','一','二','三','四','五','六'][d.getDay()],val:0})}for(const t of trips){let d=days.find(x=>x.key===t.created_at.slice(0,10));if(d)d.val+=t.points}const max=Math.max(...days.map(d=>d.val),1);$('#dashboard').innerHTML=head('YOUR IMPACT','早上好，'+safe(userDisplayName())+' 👋','今天也为低碳城市贡献一份力量吧。','<span class="pill">✳ 绿色行动者</span>')+`<div class="hero"><div><div class="eyebrow" style="color:#b6dc9b">A GREENER CITY STARTS WITH YOU</div><h2>绿色出行，不止于抵达。<br>让环保成为日常习惯。</h2><p>记录公交、地铁、骑行或步行，累计您的减碳成果。</p><button class="button-light" id="hero-go">＋ 记录一段绿色出行 ↗</button></div><div class="hero-right"><div class="big-leaf">❧</div></div></div><div class="cards">${stat('当前可用积分',fmt(data.balance),'每次绿色出行均可累积','✳')}${stat('近期行程减碳',total.toFixed(2)+' <small style="font-size:13px">kg</small>','CO₂e 估算值','☘')}${stat('绿色行程',fmt(trips.length),'最近最多 100 条','↗')}${stat('近期绿色里程',dist.toFixed(1)+' <small style="font-size:13px">km</small>','已完成绿色出行里程','◇')}</div><div class="split"><div class="surface"><div class="surface-title"><h3>近 7 天积分趋势</h3><button class="link" id="chart-detail">查看记录 ↗</button></div><p class="sub">日常低碳行动，积少成多</p><div class="chart-wrap">${days.map(d=>`<div class="chart-col"><div class="bar" title="${d.val} 积分" style="height:${Math.max(3,d.val/max*115)}px"></div><div class="chart-label">周${d.label}</div></div>`).join('')}</div></div><div class="surface"><div class="surface-title"><h3>低碳小贴士</h3><span class="tag">ECO TIP</span></div><div class="tips"><strong>公交与骑行，让每公里更有意义。</strong><p>减排量根据行程记录和当时生效的排放规则估算。积分和减排量可在行程记录中核对。</p></div><p class="hint" style="margin-top:20px">已累计获得积分 <strong>${fmt(data.total_earned)}</strong>，累计支出积分 <strong>${fmt(data.total_spent)}</strong>。</p></div></div>`;$('#hero-go').onclick=()=>openPage('journey');$('#chart-detail').onclick=()=>openPage('wallet')},
+ async dashboard(){await refreshUser();const [trips,data]=await Promise.all([api('/trips'),api('/wallet')]);const total=trips.reduce((s,t)=>s+t.saved_kg,0);const dist=trips.reduce((s,t)=>s+t.distance_km,0);const days=[];for(let i=6;i>=0;i--){let d=new Date;d.setDate(d.getDate()-i);days.push({key:d.toISOString().slice(0,10),label:['日','一','二','三','四','五','六'][d.getDay()],val:0})}for(const t of trips){let d=days.find(x=>x.key===t.created_at.slice(0,10));if(d&&t.status==='AWARDED')d.val+=t.points}const max=Math.max(...days.map(d=>d.val),1);$('#dashboard').innerHTML=head('YOUR IMPACT','早上好，'+safe(userDisplayName())+' 👋','今天也为低碳城市贡献一份力量吧。','<span class="pill">✳ 绿色行动者</span>')+`<div class="hero"><div><div class="eyebrow" style="color:#b6dc9b">A GREENER CITY STARTS WITH YOU</div><h2>绿色出行，不止于抵达。<br>让环保成为日常习惯。</h2><p>记录绿色出行，积分到账后到商城兑换，再到“我的兑换”查看核销状态。</p><button class="button-light" id="hero-go">＋ 记录一段绿色出行 ↗</button></div><div class="hero-right"><div class="big-leaf">❧</div></div></div><div class="cards">${stat('当前可用积分',fmt(data.balance),'每次绿色出行均可累积','✳')}${stat('近期行程减碳',total.toFixed(2)+' <small style="font-size:13px">kg</small>','CO₂e 估算值','☘')}${stat('绿色行程',fmt(trips.length),'最近最多 100 条','↗')}${stat('近期绿色里程',dist.toFixed(1)+' <small style="font-size:13px">km</small>','已完成绿色出行里程','◇')}</div><div class="split"><div class="surface"><div class="surface-title"><h3>近 7 天积分趋势</h3><button class="link" id="chart-detail">查看记录 ↗</button></div><p class="sub">日常低碳行动，积少成多</p><div class="chart-wrap">${days.map(d=>`<div class="chart-col"><div class="bar" title="${d.val} 积分" style="height:${Math.max(3,d.val/max*115)}px"></div><div class="chart-label">周${d.label}</div></div>`).join('')}</div></div><div class="surface"><div class="surface-title"><h3>低碳小贴士</h3><span class="tag">ECO TIP</span></div><div class="tips"><strong>公交与骑行，让每公里更有意义。</strong><p>减排量根据行程记录和当时生效的排放规则估算。积分和减排量可在行程记录中核对。</p></div><p class="hint" style="margin-top:20px">已累计获得积分 <strong>${fmt(data.total_earned)}</strong>，累计支出积分 <strong>${fmt(data.total_spent)}</strong>。</p></div></div>`;$('#hero-go').onclick=()=>openPage('journey');$('#chart-detail').onclick=()=>openPage('wallet')},
  async orders(){const rows=await api('/redemptions');$('#orders').innerHTML=head('REDEMPTION HISTORY','我的兑换','查询已兑换的商品与当前商户履约状态。')+`<div class="surface"><h3>兑换订单</h3><p class="sub">兑换、履约和退款都会同步记录积分账本</p><div class="table-scroll"><table class="table"><thead><tr><th>订单编号</th><th>商品</th><th>兑换时间</th><th>消耗积分</th><th>状态</th></tr></thead><tbody>${rows.map(r=>`<tr><td>#${r.id}</td><td>${safe(r.product_name)}</td><td>${time(r.created_at)}</td><td class="minus">-${r.points}</td><td><span class="status ${r.status==='TO_FULFILL'?'pending':''}">${r.status==='FULFILLED'?'已核销':r.status==='TO_FULFILL'?'待商户核销':r.status==='REFUNDED'?'已退款':'处理中'}</span>${r.status==='TO_FULFILL'?` <button class="small-action" data-refund="${r.id}">申请退款</button>`:''}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">暂无兑换订单</td></tr>'}</tbody></table></div></div>`;$('#orders').querySelectorAll('[data-refund]').forEach(b=>b.onclick=async()=>{if(!confirm('确认退回这笔兑换并返还积分吗？'))return;b.disabled=true;try{const x=await api(`/redemptions/${b.dataset.refund}/refund`,'POST');toast(`退款成功，当前余额 ${x.balance} 积分`);await openPage('orders')}catch(e){toast(e.message);b.disabled=false}})},
 async admin(){
   const [st,settlements,merchants,events]=await Promise.all([
@@ -157,13 +157,19 @@ async admin(){
   await renderAdminRules();
 }
 };
-function tripTable(rows){return `<div class="table-scroll"><table class="table"><thead><tr><th>行程编号</th><th>行程时间</th><th>方式</th><th>距离</th><th>减碳量</th><th>奖励积分</th><th>来源/规则</th><th>状态</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${safe(t.client_trip_id)}</td><td>${time(t.created_at)}</td><td>${modeZh[t.mode]}</td><td>${t.distance_km.toFixed(2)} km</td><td>${t.saved_kg.toFixed(3)} kg</td><td class="plus">+${t.points}</td><td>${t.source==='legacy'?'历史记录':t.source==='simulated'?'估算记录':t.source==='imported'?'导入':t.source==='partner'?'合作方':'手动'} · ${safe(t.rule_version||'—')} <button type="button" class="small-action" data-trip-detail="${t.id}">积分明细</button></td><td><span class="status ${t.status==='PENDING'?'pending':''}">${t.status==='AWARDED'?'已发放':'待处理'}</span></td></tr>`).join('')||'<tr><td colspan="8" class="empty">暂时还没有行程，开始记录第一段低碳出行吧！</td></tr>'}</tbody></table></div>`}
+function tripTable(rows){return `<div class="table-scroll"><table class="table"><thead><tr><th>行程编号</th><th>行程时间</th><th>方式</th><th>距离</th><th>减碳量</th><th>积分</th><th>来源/规则</th><th>状态</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${safe(t.client_trip_id)}</td><td>${time(t.created_at)}</td><td>${modeZh[t.mode]}</td><td>${t.distance_km.toFixed(2)} km</td><td>${t.saved_kg.toFixed(3)} kg</td><td class="plus">${t.status==='AWARDED'?'+':'预计 '}${t.points}</td><td>${t.source==='legacy'?'历史记录':t.source==='simulated'?'估算记录':t.source==='imported'?'导入':t.source==='partner'?'合作方':'手动'} · ${safe(t.rule_version||'—')} <button type="button" class="small-action" data-trip-detail="${t.id}">积分明细</button></td><td><span class="status ${t.status==='PENDING'?'pending':''}">${t.status==='AWARDED'?'已到账':'待入账'}</span></td></tr>`).join('')||'<tr><td colspan="8" class="empty">暂时还没有行程，开始记录第一段低碳出行吧！</td></tr>'}</tbody></table></div>`}
 
 render.mall=async function(){
   const prefix=`gg_redemption_${state.user.id}_`;
   const sending=new Set();
   const [products,wallet,merchants]=await Promise.all([api('/products'),api('/wallet'),api('/merchants')]);
   $('#mall').innerHTML=head('REWARDS MARKETPLACE','积分兑换商城','查看全部商品，或选择指定商户和品类。',`<span class="pill">当前积分 ${fmt(wallet.balance)}</span>`)+`
+    ${state.lastRedemption?`<section class="surface" style="margin-bottom:22px" role="status" aria-live="polite">
+      <h3>订单 #${state.lastRedemption.id} 已确认</h3>
+      <p>${safe(state.lastRedemption.product_name)} · 订单扣分 <strong>${state.lastRedemption.points} 分</strong> · 当前可用余额 <strong>${fmt(wallet.balance)} 分</strong></p>
+      <div class="row-actions"><button type="button" class="primary" id="mall-orders">查看订单与核销状态</button><button type="button" class="outline" id="mall-wallet">核对积分账本</button></div>
+    </section>`:''}
+    <div class="row-actions"><p class="hint">记录出行后，已到账的积分可以兑换商品。</p><button type="button" class="small-action" id="mall-earn">去记录出行</button></div>
     <div id="pending-redemption" role="status"></div>
     <div class="filters"><button class="filter active" data-merchant="全部">全部商户</button>${merchants.map(m=>`<button class="filter" data-merchant="${m.id}">${safe(m.display_name)}（${m.product_count}）</button>`).join('')}</div>
     <div class="filters"><button class="filter active" data-filter="全部">全部品类</button>${[...new Set(products.map(p=>p.category))].map(c=>`<button class="filter" data-filter="${safe(c)}">${safe(c)}</button>`).join('')}</div>
@@ -182,12 +188,13 @@ render.mall=async function(){
       <div class="product-card"><div class="product-art">${productIcons[p.icon]||'🎁'}</div><div class="product-body">
         <span class="tag">${safe(p.merchant_name||'商户')} · ${safe(p.category)}</span><div class="product-name">${safe(p.name)}</div>
         <div class="product-desc">${safe(p.description)}</div><div class="product-meta"><span>库存 ${p.stock}</span><span>${fmt(p.cost)} 积分</span></div>
-        <div class="product-bottom"><button class="primary" data-buy="${p.id}" ${p.stock&&!sessionStorage.getItem(prefix+p.id)?'':'disabled'}>${p.stock?'立即兑换':'已售罄'}</button></div>
+        <div class="product-bottom"><button class="primary" data-buy="${p.id}" ${p.stock&&wallet.balance>=p.cost&&!sessionStorage.getItem(prefix+p.id)?'':'disabled'}>${!p.stock?'已售罄':sessionStorage.getItem(prefix+p.id)?'兑换结果待确认':wallet.balance<p.cost?'还差 '+fmt(p.cost-wallet.balance)+' 积分':'兑换 · '+fmt(p.cost)+' 积分'}</button></div>
       </div></div>`).join('')||'<p class="empty">暂时没有商品</p>';
     for(const button of grid.querySelectorAll('[data-buy]')){
       button.onclick=()=>{
-        if(sessionStorage.getItem(prefix+button.dataset.buy)||!confirm('确认兑换这件商品吗？'))return;
         const product=products.find(item=>item.id===Number(button.dataset.buy));
+        if(!product.stock||wallet.balance<product.cost||sessionStorage.getItem(prefix+button.dataset.buy))return;
+        if(!confirm(`确认兑换「${product.name}」？\n扣除 ${product.cost} 积分，按当前余额计算，兑换后剩余 ${wallet.balance-product.cost} 积分。`))return;
         const intent={product_id:product.id,request_id:operationId('redeem'),name:product.name};
         sessionStorage.setItem(prefix+product.id,JSON.stringify(intent));
         return submit(intent);
@@ -204,6 +211,7 @@ render.mall=async function(){
     try{
       const result=await api('/redemptions','POST',{product_id:intent.product_id,request_id:intent.request_id});
       if(!result?.redemption)throw new Error('未收到订单确认，请重试同一笔兑换');
+      state.lastRedemption=result.redemption;
       resolved=true;
       toast(`订单 #${result.redemption.id} 已确认，当前余额 ${fmt(result.balance)} 积分`);
     }catch(error){
@@ -221,20 +229,35 @@ render.mall=async function(){
   }
   $('#mall').querySelectorAll('[data-merchant]').forEach(b=>b.onclick=()=>{mf=b.dataset.merchant;$('#mall').querySelectorAll('[data-merchant]').forEach(x=>x.classList.toggle('active',x===b));draw()});
   $('#mall').querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{cf=b.dataset.filter;$('#mall').querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));draw()});
+  $('#mall-earn').onclick=()=>openPage('journey');
+  if($('#mall-orders'))$('#mall-orders').onclick=()=>openPage('orders');
+  if($('#mall-wallet'))$('#mall-wallet').onclick=()=>openPage('wallet');
   draw();
 };
 
 render.journey=async function(){
-  const trips=await api('/trips');
+  const [trips,wallet]=await Promise.all([api('/trips'),api('/wallet')]);
+  const latest=trips[0];
   $('#journey').innerHTML=head('GREEN JOURNEY','记录绿色出行','根据出行方式、里程和当前排放规则计算积分。')+`
+    ${latest?`<section class="surface" style="margin-bottom:22px" role="status" aria-live="polite" id="trip-result">
+      <div class="surface-title"><h3>${latest.status==='AWARDED'?'最近一笔行程已到账':'最近一笔行程已受理，积分待入账'}</h3><span class="pill">可用余额 ${fmt(wallet.balance)} 分</span></div>
+      <p>${safe(latest.mode_name)} · ${latest.distance_km.toFixed(2)} 公里 · ${latest.status==='AWARDED'?'本次到账':'预计获得'} <strong>${latest.points} 分</strong></p>
+      <p class="hint">${latest.status==='AWARDED'?'可以前往商城查看可兑换商品，也可打开积分明细核对本次入账。':'行程已保存，到账后才能用于兑换。请刷新状态查看处理结果。'}</p>
+      <div class="row-actions">
+        ${latest.status==='AWARDED'?'<button type="button" class="primary" id="trip-next">去积分商城</button>':'<button type="button" class="outline" id="trip-refresh">刷新入账状态</button>'}
+        <button type="button" class="outline" data-trip-detail="${latest.id}">查看本次积分明细</button>
+      </div>
+    </section>`:''}
     <div class="grid-two">
       <div class="surface"><h3>新增一段绿色行程</h3>
         <form id="trip-form">
           <div class="form-grid">
             <label class="field">出行方式<select name="mode">${Object.entries(modeZh).map(([key,name])=>`<option value="${key}">${name}</option>`).join('')}</select></label>
-            <label class="field">行程距离（公里）<input name="distance" type="number" value="10" min="0.01" max="100" step="0.01" required></label>
+            <label class="field">行程距离（公里）<input name="distance" type="number" value="10" min="0.01" max="100" step="0.01" aria-describedby="distance-hint" required></label>
           </div>
+          <p class="hint" id="distance-hint">请输入 0.01–100 公里，最多两位小数。行程数据用于教学估算。</p>
           <p class="hint" id="trip-number">${state.lastTrip?'已保存行程编号：'+safe(state.lastTrip):'行程保存后显示系统生成的编号。'}</p>
+          <p class="form-error" id="trip-error" role="alert" hidden></p>
           <button class="primary block" type="submit" ${state.tripSubmitting?'disabled':''}>提交行程 · 获取积分</button>
         </form>
       </div>
@@ -244,6 +267,8 @@ render.journey=async function(){
       </div>
     </div>
     <div class="surface" style="margin-top:22px"><h3>我的绿色行程</h3>${tripTable(trips)}</div>`;
+  if($('#trip-next'))$('#trip-next').onclick=()=>openPage('mall');
+  if($('#trip-refresh'))$('#trip-refresh').onclick=()=>render.journey();
   $('#journey').querySelectorAll('[data-trip-detail]').forEach(button=>{
     button.onclick=()=>showTripPoints(button.dataset.tripDetail);
   });
@@ -259,7 +284,7 @@ render.journey=async function(){
     if(!distance.value || !distance.validity.valid){
       previewCarbon.textContent='—';
       previewPoints.textContent='—';
-      previewRule.textContent='请输入有效的行程距离。';
+      previewRule.textContent='请输入 0.01–100 公里，最多两位小数。';
       return;
     }
     try{
@@ -282,14 +307,19 @@ render.journey=async function(){
   form.onsubmit=async event=>{
     event.preventDefault();
     if(state.tripSubmitting)return;
+    if(!form.reportValidity())return;
     const session=state.session;
+    const errorLine=$('#trip-error');
+    errorLine.hidden=true;
     const payload={mode:mode.value,distance_km:distance.value,source:'simulated'};
     const signature=JSON.stringify(payload);
     if(state.pendingTrip?.signature!==signature){
       state.pendingTrip={signature,id:operationId('TRIP')};
     }
     state.tripSubmitting=true;
-    event.submitter.disabled=true;
+    const submitButton=form.querySelector('button[type="submit"]');
+    submitButton.disabled=true;
+    submitButton.textContent='正在保存行程…';
     try{
       const result=await api('/trips','POST',{...payload,client_trip_id:state.pendingTrip.id});
       state.pendingTrip=null;
@@ -298,12 +328,20 @@ render.journey=async function(){
         ?`行程已保存，获得 ${result.trip.points} 积分，当前余额 ${result.balance}`
         :'行程已受理，积分待入账。可在行程明细中查看进度。');
       if(state.page==='journey')await render.journey();
-    }catch(error){toast(error.message)}
+    }catch(error){
+      if(session===state.session && form.isConnected){
+        errorLine.textContent=error.message+'。输入已保留，可再次提交确认这笔行程。';
+        errorLine.hidden=false;
+      }
+    }
     finally{
       if(state.session===session){
         state.tripSubmitting=false;
         const button=$('#trip-form button[type="submit"]');
-        if(button)button.disabled=false;
+        if(button){
+          button.disabled=false;
+          button.textContent='提交行程 · 获取积分';
+        }
       }
     }
   };

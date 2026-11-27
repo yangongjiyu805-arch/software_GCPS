@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.db import Base,engine,SessionLocal
 from app.main import app
-from app.models import User,Trip,PointTransaction,InventoryMovement,OutboxEvent,Product
+from app.models import User,Trip,PointTransaction,InventoryMovement,OutboxEvent,Product,Redemption
 from app.services import calculate,process_pending,BusinessError
 
 @pytest.fixture
@@ -366,3 +366,30 @@ def test_startup_recovers_interrupted_trip_credit(client,monkeypatch):
         assert trip(restarted,resident,distance='30').json()['balance']==33
         wallet=restarted.get('/api/wallet',headers=resident).json()
         assert [entry['delta'] for entry in wallet['transactions']]==[33]
+
+
+def test_resident_operations_do_not_dispatch_unrelated_backlog(client):
+    resident=login(client)
+    with SessionLocal() as db:
+        db.add_all([OutboxEvent(kind='UnknownEvent',ref_id=i) for i in range(100)])
+        db.commit()
+    submitted=trip(client,resident,distance='30').json()
+    assert submitted['trip']['status']=='AWARDED' and submitted['balance']==33
+    intent={'product_id':1,'request_id':'backlog-purchase'}
+    order=client.post('/api/redemptions',headers=resident,json=intent).json()
+    assert order['redemption']['status']=='TO_FULFILL' and order['balance']==21
+    retry=client.post('/api/redemptions',headers=resident,json=intent).json()
+    assert retry['redemption']['id']==order['redemption']['id']
+    with SessionLocal() as db:
+        db.get(Redemption,order['redemption']['id']).status='PROCESSING'
+        event=db.query(OutboxEvent).filter_by(kind='RedemptionCreated',ref_id=order['redemption']['id']).one()
+        event.state='PENDING'
+        db.commit()
+    refunded=client.post(f"/api/redemptions/{order['redemption']['id']}/refund",headers=resident)
+    assert refunded.json()['balance']==33
+    with SessionLocal() as db:
+        backlog=db.query(OutboxEvent).filter_by(kind='UnknownEvent').all()
+        assert len(backlog)==100
+        assert all(event.state=='PENDING' and event.attempts==0 for event in backlog)
+        assert process_pending(db)==0
+        assert all(event.attempts==1 and event.error for event in backlog)

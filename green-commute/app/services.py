@@ -439,14 +439,16 @@ def settle_redemption(db,redemption_id):
         db.commit()
     return settlement
 
-def process_pending(db, limit=100):
+def process_pending(db, limit=100, *, kind=None, ref_id=None):
     """At-least-once delivery with idempotent consumers; DB transaction per event.
 
     Educational single-process dispatcher. Deploy just one worker per DB, or add
     leases/row locking for horizontally scaled consumers.
     """
-    event_ids=db.scalars(select(OutboxEvent.id).where(OutboxEvent.state=='PENDING')
-                         .order_by(OutboxEvent.attempts,OutboxEvent.id).limit(limit)).all()
+    query=select(OutboxEvent.id).where(OutboxEvent.state=='PENDING')
+    if kind is not None:
+        query=query.where(OutboxEvent.kind==kind,OutboxEvent.ref_id==ref_id)
+    event_ids=db.scalars(query.order_by(OutboxEvent.attempts,OutboxEvent.id).limit(limit)).all()
     processed=0
     for event_id in event_ids:
         try:
