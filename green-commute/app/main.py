@@ -77,6 +77,9 @@ class TripIn(BaseModel):
     distance_km: Decimal
     source: Literal['manual','simulated','imported','partner']='simulated'
     evidence_reference: str|None=Field(default=None,max_length=120)
+class RedemptionIn(BaseModel):
+    product_id: int=Field(strict=True)
+    request_id: str|None=Field(default=None,min_length=1,max_length=72,pattern=r'^[a-zA-Z0-9_-]+$')
 class EmissionRuleIn(BaseModel):
     version: str=Field(min_length=1,max_length=32,pattern=r'^[a-zA-Z0-9._-]+$')
     name: str=Field(min_length=2,max_length=120)
@@ -155,7 +158,7 @@ async def lifespan(app:FastAPI):
         if not production and os.getenv('SEED_DEMO_DATA')=='1':
             _seed(db)
         ensure_default_rule(db)
-        process_pending(db)
+        process_pending(db,limit=None)
         backfill_ledger_snapshots(db)
         backfill_inventory_opening(db)
     yield
@@ -339,7 +342,7 @@ def trip_detail(trip_id:int,u:User=Depends(require_role('resident')),db:Session=
     row=db.get(Trip,trip_id)
     if not row or row.user_id!=u.id:
         raise HTTPException(status_code=404,detail='行程不存在')
-    return serial_trip_detail(row)
+    return serial_trip_detail(row,db)
 
 @app.get('/api/wallet')
 def wallet(limit:int=Query(default=100,ge=1,le=200),before_id:int|None=Query(default=None,ge=1),
@@ -395,11 +398,8 @@ def merchants(u:User=Depends(require_role('resident')),db:Session=Depends(get_db
     return merchant_directory(db,enabled_only=True)
 
 @app.post('/api/redemptions')
-def create_redemption(payload:dict,u:User=Depends(require_role('resident')),db:Session=Depends(get_db)):
-    product_id=payload.get('product_id')
-    if not isinstance(product_id,int) or isinstance(product_id,bool):
-        raise HTTPException(status_code=422,detail='商品编号必须为整数')
-    result=redeem(db,u.id,product_id)
+def create_redemption(payload:RedemptionIn,u:User=Depends(require_role('resident')),db:Session=Depends(get_db)):
+    result=redeem(db,u.id,payload.product_id,payload.request_id)
     process_pending(db)
     db.refresh(result);db.refresh(u)
     return {'redemption':serial_redemption(result),'balance':u.balance}

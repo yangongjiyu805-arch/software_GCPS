@@ -93,9 +93,12 @@ def calculate_with_factors(mode:str, distance_km: Decimal, baseline_g_per_km: in
     # Distance is entered to hundredth of km (10 m). All factors are integers.
     if baseline_g_per_km <= mode_g_per_km or points_per_kg <= 0:
         raise BusinessError('减排规则无效',500)
-    saved_g=(distance_m*(baseline_g_per_km-mode_g_per_km))//1000
-    pts=(saved_g*points_per_kg)//1000
+    saved_g,pts=trip_reward(distance_m,baseline_g_per_km,mode_g_per_km,points_per_kg)
     return distance_m,saved_g,pts
+
+def trip_reward(distance_m,baseline_g_per_km,mode_g_per_km,points_per_kg):
+    saved_g=distance_m*(baseline_g_per_km-mode_g_per_km)//1000
+    return saved_g,saved_g*points_per_kg//1000
 
 def calculate(mode:str, distance_km: Decimal):
     """Backward-compatible calculation using the default teaching rule."""
@@ -121,12 +124,28 @@ def serial_trip(t):
                            'points_per_kg':calc.points_per_kg} if calc else None,
             'created_at':t.created_at.isoformat()+'Z'}
 
-def serial_trip_detail(t):
+def serial_trip_detail(t,db):
     result=serial_trip(t)
     result['evidence']=[{'source_type':item.source_type,
                          'external_reference':item.external_reference,
                          'captured_at':item.captured_at.isoformat()+'Z'}
                         for item in (getattr(t,'evidence',None) or [])]
+    calc=t.calculation
+    result['verification']=None
+    if calc:
+        grams,points=trip_reward(calc.distance_m,calc.baseline_g_per_km,calc.mode_g_per_km,calc.points_per_kg)
+        posted=db.scalar(select(PointTransaction.delta).where(
+            PointTransaction.kind=='TRIP',PointTransaction.reference_id==t.id,PointTransaction.user_id==t.user_id))
+        snapshot_matches=(calc.distance_m==t.distance_m and grams==calc.saved_g==t.saved_g
+                          and points==calc.points==t.points)
+        status='MISMATCH'
+        if snapshot_matches:
+            if t.status=='PENDING' and posted is None:
+                status='PENDING'
+            elif t.status=='AWARDED' and (posted==points or (points==0 and posted is None)):
+                status='MATCHED'
+        result['verification']={'distance_m':calc.distance_m,'saved_g':grams,'points':points,
+                                'posted_points':posted,'status':status}
     return result
 
 def serial_product(p, merchant_name=None):
@@ -315,12 +334,23 @@ def submit_trip(db,user_id,client_trip_id,mode,distance_km,source='simulated',ev
         raise BusinessError('行程编号冲突，请重新提交',409)
     return trip
 
-def redeem(db,user_id,product_id):
+def redeem(db,user_id,product_id,request_id=None):
+    def previous_order():
+        previous=db.scalar(select(Redemption).where(
+            Redemption.user_id==user_id,Redemption.request_id==request_id))
+        if previous and previous.product_id!=product_id:
+            raise BusinessError('该兑换请求编号已用于其他商品',409)
+        return previous
+
+    if request_id:
+        previous=previous_order()
+        if previous:
+            return previous
     p=db.scalar(select(Product).join(User,User.id==Product.merchant_id).where(
         Product.id==product_id,Product.active.is_(True),User.enabled.is_(True)))
     if p is None:raise BusinessError('商品不存在或已下架',404)
     try:
-        red=Redemption(user_id=user_id,product_id=p.id,product_name=p.name,points=p.cost)
+        red=Redemption(user_id=user_id,product_id=p.id,product_name=p.name,points=p.cost,request_id=request_id)
         db.add(red);db.flush()
         adjust_inventory(db,p.id,-1,'REDEMPTION',f'redemption-{red.id}',
                          '兑换扣减库存',red.id)
@@ -328,6 +358,13 @@ def redeem(db,user_id,product_id):
         db.add(OutboxEvent(kind='RedemptionCreated',ref_id=red.id))
         db.commit()
         return red
+    except IntegrityError:
+        db.rollback()
+        if request_id:
+            previous=previous_order()
+            if previous:
+                return previous
+        raise
     except Exception:
         db.rollback();raise
 
@@ -408,19 +445,25 @@ def process_pending(db, limit=100):
     Educational single-process dispatcher. Deploy just one worker per DB, or add
     leases/row locking for horizontally scaled consumers.
     """
-    events=db.scalars(select(OutboxEvent).where(OutboxEvent.state=='PENDING').order_by(OutboxEvent.id).limit(limit)).all()
+    event_ids=db.scalars(select(OutboxEvent.id).where(OutboxEvent.state=='PENDING')
+                         .order_by(OutboxEvent.attempts,OutboxEvent.id).limit(limit)).all()
     processed=0
-    for e in events:
+    for event_id in event_ids:
         try:
+            # Claim and credit in one transaction. A process exit rolls back both.
+            claimed=db.execute(update(OutboxEvent).where(
+                OutboxEvent.id==event_id,OutboxEvent.state=='PENDING').values(state='DONE'))
+            if claimed.rowcount!=1:
+                db.rollback()
+                continue
+            e=db.get(OutboxEvent,event_id)
             if e.kind=='TripSubmitted':
                 trip=db.get(Trip,e.ref_id)
-                if trip:
-                    txn=db.scalar(select(PointTransaction).where(
-                        PointTransaction.kind=='TRIP',PointTransaction.reference_id==trip.id))
-                    if trip.status=='PENDING' or (trip.points>0 and not txn):
-                        if trip.points>0:
-                            post_points(db,trip.user_id,'TRIP',trip.id,trip.points,'绿色出行积分')
-                        trip.status='AWARDED'
+                if trip is None:
+                    raise BusinessError('找不到待发分行程')
+                if trip.points>0:
+                    post_points(db,trip.user_id,'TRIP',trip.id,trip.points,'绿色出行积分')
+                trip.status='AWARDED'
             elif e.kind=='RedemptionCreated':
                 red=db.get(Redemption,e.ref_id)
                 if red:
@@ -431,15 +474,13 @@ def process_pending(db, limit=100):
                         red.status='TO_FULFILL';red.updated_at=utcnow()
             else:
                 raise ValueError('Unknown event kind: '+e.kind)
-            e.state='DONE';e.attempts+=1;e.error=None
+            e.attempts+=1;e.error=None
             db.commit();processed+=1
         except Exception as exc:
             db.rollback()
-            event=db.get(OutboxEvent,e.id)
-            if event:
-                event.attempts+=1
-                event.error=str(exc)[:600]
-                db.commit()  # leave PENDING for retry
+            db.execute(update(OutboxEvent).where(OutboxEvent.id==event_id,OutboxEvent.state=='PENDING')
+                       .values(attempts=OutboxEvent.attempts+1,error=str(exc)[:600]))
+            db.commit()
     return processed
 
 def stats(db):

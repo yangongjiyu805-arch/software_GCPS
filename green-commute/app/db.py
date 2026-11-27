@@ -30,6 +30,7 @@ def ensure_runtime_schema():
                  'session_version':'INTEGER NOT NULL DEFAULT 0'},
         'point_transactions':{'balance_after':'INTEGER NOT NULL DEFAULT 0'},
         'redemptions':{
+            'request_id':'VARCHAR(72)',
             'updated_at':'DATETIME',
             'fulfilled_at':'DATETIME',
             'refunded_at':'DATETIME',
@@ -53,6 +54,9 @@ def ensure_runtime_schema():
             user_indexes={index['name'] for index in inspect(conn).get_indexes('users')}
             if 'uq_users_email' not in user_indexes:
                 conn.execute(text('CREATE UNIQUE INDEX uq_users_email ON users(email)'))
+            indexes={index['name'] for index in inspect(conn).get_indexes('redemptions')}
+            if 'uq_redemption_request' not in indexes:
+                conn.execute(text('CREATE UNIQUE INDEX uq_redemption_request ON redemptions(user_id,request_id)'))
             conn.execute(text('UPDATE redemptions SET updated_at=created_at WHERE updated_at IS NULL'))
 
             products=Product.__table__

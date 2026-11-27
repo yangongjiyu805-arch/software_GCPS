@@ -1,6 +1,6 @@
 """Mobility-domain contract checks for versioned rules and trip provenance."""
 from app.db import SessionLocal
-from app.models import Trip, TripCalculation, TripEvidence
+from app.models import PointTransaction, Trip, TripCalculation, TripEvidence
 from test_api import client, login
 
 
@@ -58,3 +58,23 @@ def test_trip_source_is_validated_at_api_boundary(client):
         'source': 'unknown-provider',
     })
     assert response.status_code == 422
+
+
+def test_verification_reports_discrepancy_and_missing_snapshot(client):
+    resident=login(client)
+    result=client.post('/api/trips',headers=resident,json={
+        'client_trip_id':'VERIFY-001','mode':'bus','distance_km':'30'
+    }).json()
+    trip_id=result['trip']['id']
+    detail=f'/api/trips/{trip_id}'
+    with SessionLocal() as db:
+        entry=db.query(PointTransaction).filter_by(kind='TRIP',reference_id=trip_id).one()
+        entry.delta=32
+        db.commit()
+    check=client.get(detail,headers=resident).json()['verification']
+    assert (check['points'],check['posted_points'],check['status'])==(33,32,'MISMATCH')
+    with SessionLocal() as db:
+        db.delete(db.get(TripCalculation,trip_id))
+        db.commit()
+    legacy=client.get(detail,headers=resident).json()
+    assert legacy['verification'] is None and legacy['rule_version'] is None

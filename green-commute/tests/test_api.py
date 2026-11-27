@@ -133,6 +133,9 @@ def test_zero_point_trip_does_not_create_fake_ledger_entry(client):
     wallet=api(client,'get','/api/wallet',h).json()
     assert wallet['balance']==0 and wallet['transaction_count']==0
     assert wallet['transactions']==[] and wallet['consistent'] is True
+    detail=client.get(f"/api/trips/{r.json()['trip']['id']}",headers=h).json()
+    assert detail['verification']=={'distance_m':10,'saved_g':1,'points':0,
+                                    'posted_points':None,'status':'MATCHED'}
 
 def test_trip_idempotency_and_conflict(client):
     h=login(client)
@@ -311,3 +314,55 @@ def test_atomic_stock_for_concurrent_requests(client):
     assert sorted(codes)==[200,409]
     assert len(api(client,'get','/api/redemptions',r).json())==1
     assert api(client,'get','/api/wallet',r).json()['balance']==98
+
+
+def test_redemption_request_replays_one_order(client):
+    resident=login(client)
+    trip(client,resident,distance='46')  # 50 points
+    with SessionLocal() as db:
+        db.get(Product,1).stock=2
+        db.commit()
+    intent={'product_id':1,'request_id':'first-purchase'}
+    def buy(body):
+        return client.post('/api/redemptions',headers=resident,json=body)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first,retry=pool.map(buy,[intent,intent])
+    assert first.status_code==retry.status_code==200
+    order=first.json()['redemption']['id']
+    assert retry.json()['redemption']['id']==order
+    assert retry.json()['balance']==38
+    with SessionLocal() as db:
+        assert db.get(Product,1).stock==1
+        assert db.query(InventoryMovement).filter_by(kind='REDEMPTION').one().quantity==-1
+        assert db.query(PointTransaction).filter_by(kind='REDEEM').one().delta==-12
+    assert buy({**intent,'product_id':2}).status_code==409
+    second=buy({**intent,'request_id':'second-purchase'})
+    assert second.json()['redemption']['id']!=order
+    assert second.json()['balance']==26
+    with SessionLocal() as db:
+        product=db.get(Product,1)
+        assert product.stock==0
+        product.active=False
+        db.commit()
+    assert buy(intent).json()['redemption']['id']==order
+
+
+def test_startup_recovers_interrupted_trip_credit(client,monkeypatch):
+    import app.services as services
+    resident=login(client)
+    post_points=services.post_points
+    def interrupt_credit(*args):
+        post_points(*args)
+        raise RuntimeError('interrupted before event commit')
+    with monkeypatch.context() as patch:
+        patch.setattr(services,'post_points',interrupt_credit)
+        result=trip(client,resident,distance='30').json()
+    assert result['balance']==0 and result['trip']['status']=='PENDING'
+    detail='/api/trips/'+str(result['trip']['id'])
+    assert client.get(detail,headers=resident).json()['verification']['status']=='PENDING'
+    with TestClient(app) as restarted:
+        verification=restarted.get(detail,headers=resident).json()['verification']
+        assert verification['status']=='MATCHED' and verification['posted_points']==33
+        assert trip(restarted,resident,distance='30').json()['balance']==33
+        wallet=restarted.get('/api/wallet',headers=resident).json()
+        assert [entry['delta'] for entry in wallet['transactions']]==[33]

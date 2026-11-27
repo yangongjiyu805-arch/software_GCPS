@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import String, Integer, DateTime, ForeignKey, UniqueConstraint, Text, Boolean, text
+from sqlalchemy import String, Integer, DateTime, ForeignKey, Index, UniqueConstraint, Text, Boolean, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .db import Base
 
@@ -144,7 +144,9 @@ class InventoryMovement(Base):
 
 class Redemption(Base):
     __tablename__='redemptions'
+    __table_args__=(Index('uq_redemption_request','user_id','request_id',unique=True),)
     id: Mapped[int]=mapped_column(primary_key=True)
+    request_id: Mapped[str|None]=mapped_column(String(72))
     user_id: Mapped[int]=mapped_column(ForeignKey('users.id'))
     product_id: Mapped[int]=mapped_column(ForeignKey('products.id'))
     product_name: Mapped[str]=mapped_column(String(90))

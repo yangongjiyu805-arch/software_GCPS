@@ -41,7 +41,9 @@ async function api(path,method='GET',body){
   if(!response.ok){
     if(response.status===401 && token)logout();
     const detail=data?.detail;
-    throw new Error(Array.isArray(detail)?detail.map(item=>item.msg).join('；'):detail||'请求失败，请稍后重试');
+    const error=new Error(Array.isArray(detail)?detail.map(item=>item.msg).join('；'):detail||'请求失败，请稍后重试');
+    error.status=response.status;
+    throw error;
   }
   return data;
 }
@@ -155,9 +157,72 @@ async admin(){
   await renderAdminRules();
 }
 };
-function tripTable(rows){return `<div class="table-scroll"><table class="table"><thead><tr><th>行程编号</th><th>行程时间</th><th>方式</th><th>距离</th><th>减碳量</th><th>奖励积分</th><th>来源/规则</th><th>状态</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${safe(t.client_trip_id)}</td><td>${time(t.created_at)}</td><td>${modeZh[t.mode]}</td><td>${t.distance_km.toFixed(2)} km</td><td>${t.saved_kg.toFixed(3)} kg</td><td class="plus">+${t.points}</td><td>${t.source==='legacy'?'历史记录':t.source==='simulated'?'估算记录':t.source==='imported'?'导入':t.source==='partner'?'合作方':'手动'} · ${safe(t.rule_version||'-')}</td><td><span class="status ${t.status==='PENDING'?'pending':''}">${t.status==='AWARDED'?'已发放':'待处理'}</span></td></tr>`).join('')||'<tr><td colspan="8" class="empty">暂时还没有行程，开始记录第一段低碳出行吧！</td></tr>'}</tbody></table></div>`}
+function tripTable(rows){return `<div class="table-scroll"><table class="table"><thead><tr><th>行程编号</th><th>行程时间</th><th>方式</th><th>距离</th><th>减碳量</th><th>奖励积分</th><th>来源/规则</th><th>状态</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${safe(t.client_trip_id)}</td><td>${time(t.created_at)}</td><td>${modeZh[t.mode]}</td><td>${t.distance_km.toFixed(2)} km</td><td>${t.saved_kg.toFixed(3)} kg</td><td class="plus">+${t.points}</td><td>${t.source==='legacy'?'历史记录':t.source==='simulated'?'估算记录':t.source==='imported'?'导入':t.source==='partner'?'合作方':'手动'} · ${safe(t.rule_version||'—')} <button type="button" class="small-action" data-trip-detail="${t.id}">积分明细</button></td><td><span class="status ${t.status==='PENDING'?'pending':''}">${t.status==='AWARDED'?'已发放':'待处理'}</span></td></tr>`).join('')||'<tr><td colspan="8" class="empty">暂时还没有行程，开始记录第一段低碳出行吧！</td></tr>'}</tbody></table></div>`}
 
-render.mall=async function(){const [products,wallet,merchants]=await Promise.all([api('/products'),api('/wallet'),api('/merchants')]);$('#mall').innerHTML=head('REWARDS MARKETPLACE','积分兑换商城','查看全部商品，或选择指定商户和品类。',`<span class="pill">当前积分 ${fmt(wallet.balance)}</span>`)+`<div class="filters"><button class="filter active" data-merchant="全部">全部商户</button>${merchants.map(m=>`<button class="filter" data-merchant="${m.id}">${safe(m.display_name)}（${m.product_count}）</button>`).join('')}</div><div class="filters"><button class="filter active" data-filter="全部">全部品类</button>${[...new Set(products.map(p=>p.category))].map(c=>`<button class="filter" data-filter="${safe(c)}">${safe(c)}</button>`).join('')}</div><div id="product-grid" class="product-grid"></div>`;let mf='全部',cf='全部';const draw=()=>{$('#product-grid').innerHTML=products.filter(p=>(mf==='全部'||String(p.merchant_id)===mf)&&(cf==='全部'||p.category===cf)).map(p=>`<div class="product-card"><div class="product-art">${productIcons[p.icon]||'🎁'}</div><div class="product-body"><span class="tag">${safe(p.merchant_name||'商户')} · ${safe(p.category)}</span><div class="product-name">${safe(p.name)}</div><div class="product-desc">${safe(p.description)}</div><div class="product-meta"><span>库存 ${p.stock}</span><span>${fmt(p.cost)} 积分</span></div><div class="product-bottom"><button class="primary" data-buy="${p.id}" ${p.stock?'':'disabled'}>${p.stock?'立即兑换':'已售罄'}</button></div></div></div>`).join('')||'<p class="empty">暂时没有商品</p>';$('#product-grid').querySelectorAll('[data-buy]').forEach(b=>b.onclick=async()=>{if(b.disabled)return;if(!confirm('确认兑换这件商品吗？'))return;b.disabled=true;const label=b.textContent;b.textContent='兑换中…';try{const r=await api('/redemptions','POST',{product_id:Number(b.dataset.buy)});toast(`兑换成功，剩余 ${r.balance} 积分`);openPage('mall')}catch(e){toast(e.message);b.disabled=false;b.textContent=label}})};$('#mall').querySelectorAll('[data-merchant]').forEach(b=>b.onclick=()=>{mf=b.dataset.merchant;$('#mall').querySelectorAll('[data-merchant]').forEach(x=>x.classList.toggle('active',x===b));draw()});$('#mall').querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{cf=b.dataset.filter;$('#mall').querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));draw()});draw()};
+render.mall=async function(){
+  const prefix=`gg_redemption_${state.user.id}_`;
+  const sending=new Set();
+  const [products,wallet,merchants]=await Promise.all([api('/products'),api('/wallet'),api('/merchants')]);
+  $('#mall').innerHTML=head('REWARDS MARKETPLACE','积分兑换商城','查看全部商品，或选择指定商户和品类。',`<span class="pill">当前积分 ${fmt(wallet.balance)}</span>`)+`
+    <div id="pending-redemption" role="status"></div>
+    <div class="filters"><button class="filter active" data-merchant="全部">全部商户</button>${merchants.map(m=>`<button class="filter" data-merchant="${m.id}">${safe(m.display_name)}（${m.product_count}）</button>`).join('')}</div>
+    <div class="filters"><button class="filter active" data-filter="全部">全部品类</button>${[...new Set(products.map(p=>p.category))].map(c=>`<button class="filter" data-filter="${safe(c)}">${safe(c)}</button>`).join('')}</div>
+    <div id="product-grid" class="product-grid"></div>`;
+  const notice=$('#pending-redemption'), grid=$('#product-grid');
+  let mf='全部',cf='全部';
+  function draw(){
+    const pending=Object.keys(sessionStorage).filter(key=>key.startsWith(prefix)).map(key=>JSON.parse(sessionStorage.getItem(key)));
+    notice.innerHTML=pending.map(intent=>`<div class="surface"><strong>${safe(intent.name)}</strong> ·
+      ${sending.has(intent.request_id)?'正在确认兑换…':'上次兑换的结果待确认。'}
+      <button type="button" class="small-action" data-resume="${intent.product_id}" ${sending.has(intent.request_id)?'disabled':''}>重试同一笔兑换</button></div>`).join('');
+    for(const button of notice.querySelectorAll('[data-resume]')){
+      button.onclick=()=>submit(JSON.parse(sessionStorage.getItem(prefix+button.dataset.resume)));
+    }
+    grid.innerHTML=products.filter(p=>(mf==='全部'||String(p.merchant_id)===mf)&&(cf==='全部'||p.category===cf)).map(p=>`
+      <div class="product-card"><div class="product-art">${productIcons[p.icon]||'🎁'}</div><div class="product-body">
+        <span class="tag">${safe(p.merchant_name||'商户')} · ${safe(p.category)}</span><div class="product-name">${safe(p.name)}</div>
+        <div class="product-desc">${safe(p.description)}</div><div class="product-meta"><span>库存 ${p.stock}</span><span>${fmt(p.cost)} 积分</span></div>
+        <div class="product-bottom"><button class="primary" data-buy="${p.id}" ${p.stock&&!sessionStorage.getItem(prefix+p.id)?'':'disabled'}>${p.stock?'立即兑换':'已售罄'}</button></div>
+      </div></div>`).join('')||'<p class="empty">暂时没有商品</p>';
+    for(const button of grid.querySelectorAll('[data-buy]')){
+      button.onclick=()=>{
+        if(sessionStorage.getItem(prefix+button.dataset.buy)||!confirm('确认兑换这件商品吗？'))return;
+        const product=products.find(item=>item.id===Number(button.dataset.buy));
+        const intent={product_id:product.id,request_id:operationId('redeem'),name:product.name};
+        sessionStorage.setItem(prefix+product.id,JSON.stringify(intent));
+        return submit(intent);
+      };
+    }
+  }
+  async function submit(intent){
+    if(!intent||sending.has(intent.request_id))return;
+    sending.add(intent.request_id);
+    draw();
+    const key=prefix+intent.product_id;
+    const session=state.session;
+    let resolved=false;
+    try{
+      const result=await api('/redemptions','POST',{product_id:intent.product_id,request_id:intent.request_id});
+      if(!result?.redemption)throw new Error('未收到订单确认，请重试同一笔兑换');
+      resolved=true;
+      toast(`订单 #${result.redemption.id} 已确认，当前余额 ${fmt(result.balance)} 积分`);
+    }catch(error){
+      if(session!==state.session)return;
+      resolved=[400,404,409,422].includes(error.status);
+      toast(error.message);
+    }finally{
+      sending.delete(intent.request_id);
+      if(resolved&&JSON.parse(sessionStorage.getItem(key))?.request_id===intent.request_id)sessionStorage.removeItem(key);
+      if(session===state.session && state.page==='mall'){
+        if(notice.isConnected)draw();
+        if(resolved)await openPage('mall');
+      }
+    }
+  }
+  $('#mall').querySelectorAll('[data-merchant]').forEach(b=>b.onclick=()=>{mf=b.dataset.merchant;$('#mall').querySelectorAll('[data-merchant]').forEach(x=>x.classList.toggle('active',x===b));draw()});
+  $('#mall').querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{cf=b.dataset.filter;$('#mall').querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));draw()});
+  draw();
+};
 
 render.journey=async function(){
   const trips=await api('/trips');
@@ -179,6 +244,9 @@ render.journey=async function(){
       </div>
     </div>
     <div class="surface" style="margin-top:22px"><h3>我的绿色行程</h3>${tripTable(trips)}</div>`;
+  $('#journey').querySelectorAll('[data-trip-detail]').forEach(button=>{
+    button.onclick=()=>showTripPoints(button.dataset.tripDetail);
+  });
   const form=$('#trip-form');
   const mode=form.elements.mode;
   const distance=form.elements.distance;
@@ -226,7 +294,9 @@ render.journey=async function(){
       const result=await api('/trips','POST',{...payload,client_trip_id:state.pendingTrip.id});
       state.pendingTrip=null;
       state.lastTrip=result.trip.client_trip_id;
-      toast(`行程已保存，获得 ${result.trip.points} 积分，当前余额 ${result.balance}`);
+      toast(result.trip.status==='AWARDED'
+        ?`行程已保存，获得 ${result.trip.points} 积分，当前余额 ${result.balance}`
+        :'行程已受理，积分待入账。可在行程明细中查看进度。');
       if(state.page==='journey')await render.journey();
     }catch(error){toast(error.message)}
     finally{
@@ -238,6 +308,30 @@ render.journey=async function(){
     }
   };
 };
+
+async function showTripPoints(id){
+  const dialog=$('#form-dialog');
+  dialog.setAttribute('aria-label','行程积分明细');
+  dialog.innerHTML='<div class="dialog-title"><h2>行程积分明细</h2><button type="button" class="text-button" aria-label="关闭">×</button></div><div role="status">正在读取…</div>';
+  const body=dialog.querySelector('[role="status"]');
+  dialog.querySelector('button').onclick=()=>dialog.close();
+  dialog.oncancel=null;
+  dialog.showModal();
+  try{
+    const trip=await api('/trips/'+id);
+    const check=trip.verification, rule=trip.calculation;
+    if(!check){
+      body.textContent=`此行程记录为 ${trip.points} 分。历史数据缺少当时的规则快照，无法复算。`;
+      return;
+    }
+    const posted=check.posted_points===null?'无入账流水':'实际入账 '+check.posted_points+' 分';
+    const status={MATCHED:'已核对',PENDING:'待入账',MISMATCH:'记录不一致'};
+    body.innerHTML=`<p>计分规则 <strong>${safe(trip.rule_version)}</strong> · ${safe(trip.mode_name)}</p>
+      <p>减排量：${check.distance_m} 米 ×（${rule.baseline_g_per_km} − ${rule.mode_g_per_km}）克/公里 ÷ 1000，向下取整得 <strong>${check.saved_g} 克</strong>。</p>
+      <p>积分：${check.saved_g} 克 × ${rule.points_per_kg} 分/公斤 ÷ 1000，向下取整得 <strong>${check.points} 分</strong>。</p>
+      <p>行程记录 ${trip.points} 分 · ${posted} · <strong>${status[check.status]}</strong></p>`;
+  }catch(error){body.textContent=error.message}
+}
 
 render.wallet=async function(){
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
@@ -285,7 +379,8 @@ render.wallet=async function(){
         stat('累计收入',fmt(wallet.total_earned),'全量账本统计','↗')+stat('累计支出',fmt(wallet.total_spent),'全量账本统计','◇');
       $('#wallet-total').textContent=`${wallet.consistent?'账本一致':'需要核验'} · 全部共 ${fmt(wallet.transaction_count)} 笔`;
       $('#wallet-rows').innerHTML=wallet.transactions.map(item=>`<tr><td>#${item.id}</td><td>${safe(item.description)}</td>
-        <td>${walletTime.format(new Date(item.created_at))}</td><td>${({TRIP:'出行',REDEEM:'兑换',REFUND:'退款'})[item.kind]||'业务'} #${item.reference_id}</td>
+        <td>${walletTime.format(new Date(item.created_at))}</td><td>${({TRIP:'出行',REDEEM:'兑换',REFUND:'退款'})[item.kind]||'业务'} #${item.reference_id}
+        ${item.kind==='TRIP'?`<button type="button" class="small-action" data-trip-detail="${item.reference_id}">积分明细</button>`:''}</td>
         <td class="${item.delta>0?'plus':'minus'}">${item.delta>0?'+':''}${item.delta}</td><td>${fmt(item.balance_after)}</td></tr>`).join('')||
         '<tr><td colspan="6" class="empty">当前筛选条件下没有积分流水</td></tr>';
       $('#wallet-page').textContent=`第 ${cursors.length} 页`;
@@ -299,6 +394,10 @@ render.wallet=async function(){
     }
   }
   form.onchange=()=>loadPage([null]);
+  $('#wallet-rows').onclick=event=>{
+    const button=event.target.closest('[data-trip-detail]');
+    if(button)showTripPoints(button.dataset.tripDetail);
+  };
   form.onsubmit=event=>{event.preventDefault();loadPage([null])};
   $('#wallet-reset').onclick=()=>{form.reset();loadPage([null])};
   previous.onclick=()=>loadPage(cursors.slice(0,-1));
