@@ -3,9 +3,8 @@ import type { FormEvent } from 'react';
 import type { Api, User } from './api';
 import { settlementLabels } from './models';
 import type { MerchantSummary, SettlementStatus, TripMode } from './models';
-import { ActionButton, Filter, FormDialog, Loading, PageHead, PasswordInput, Stat, Status, Table, UsernameInput, field, format, time, useResource, useWorkspace } from './shared';
-import type { StatTone } from './shared';
-import { DonutChart, FunnelBars } from './Charts';
+import { ActionButton, Filter, FormDialog, Loading, PageHead, PasswordInput, Status, Table, UsernameInput, field, format, time, useResource, useWorkspace } from './shared';
+import { ColumnBarChart, DonutChart, FunnelBars, MultiAreaChart, RatioStrip } from './Charts';
 
 type Settlement = { redemption_id: number; merchant_id: number; points: number; status: SettlementStatus };
 type Event = { id: number; kind: string; reference_id: number; state: 'PENDING' | 'DONE'; attempts: number; error: string | null; created_at: string };
@@ -14,6 +13,13 @@ type Stats = {
   users: number; trips: number; saved_kg: number; issued_points: number; fulfilled_orders: number; refunded_orders: number;
   low_stock_products: number; pending_settlements: number; failed_events: number; pending_events: number; redemptions: number;
 };
+type Analytics = {
+  daily_trend: { date: string; trips: number; saved_kg: number; points: number; redemptions: number }[];
+  mode_breakdown: { mode: TripMode; label: string; trips: number; distance_km: number; saved_kg: number }[];
+  category_distribution: { category: string; products: number; stock: number }[];
+  total_distance_km: number;
+  active_products: number;
+};
 type Rule = {
   id: number; version: string; name: string; baseline_g_per_km: number; points_per_kg: number;
   mode_g_per_km: Record<TripMode, number>; effective_to: string | null;
@@ -21,17 +27,8 @@ type Rule = {
 
 const eventState = (event: Event): EventState => event.state === 'PENDING' && event.attempts > 0 ? 'FAILED' : event.state;
 const eventLabels: Record<EventState, string> = { PENDING: '待处理', FAILED: '失败', DONE: '已完成' };
-const statCards: { key: keyof Stats; label: string; note: string; icon: string; tone: StatTone }[] = [
-  { key: 'users', label: '注册居民', note: '城市低碳参与者', icon: '◉', tone: 'blue' },
-  { key: 'trips', label: '已完成行程', note: '已发放积分的行程', icon: '↗', tone: 'cyan' },
-  { key: 'saved_kg', label: '减碳总量', note: '平台累计 CO₂e', icon: '☘', tone: 'emerald' },
-  { key: 'issued_points', label: '平台发放积分', note: '历史发放总量', icon: '✳', tone: 'violet' },
-  { key: 'fulfilled_orders', label: '已履约订单', note: '商户已完成核销', icon: '✓', tone: 'emerald' },
-  { key: 'refunded_orders', label: '已退款订单', note: '用户已完成退款', icon: '↶', tone: 'rose' },
-  { key: 'low_stock_products', label: '库存预警', note: '在售商品库存不高于5件', icon: '!', tone: 'amber' },
-  { key: 'pending_settlements', label: '待结算', note: '商户待结算订单', icon: '▣', tone: 'amber' },
-  { key: 'failed_events', label: '失败事件', note: '需要管理员关注', icon: '⚠', tone: 'rose' },
-];
+const modeColors: Record<TripMode, string> = { bus: '#06b6d4', metro: '#3b82f6', bike: '#10b981', walk: '#f59e0b' };
+const barPalette = ['#059669', '#0ea5e9', '#2563eb', '#6366f1', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ec4899'];
 
 type MerchantApplication = {
   id: number; username: string; display_name: string; contact_name: string; contact: string; created_at: string;
@@ -56,37 +53,140 @@ export function Admin({ applications, focusApplications }: {
   const { api, notify } = useWorkspace();
   const [settlementFilter, setSettlementFilter] = useState<SettlementStatus | 'ALL'>('ALL');
   const [eventFilter, setEventFilter] = useState<EventState | 'ALL'>('ALL');
+  const [trendMetric, setTrendMetric] = useState<'points' | 'trips'>('points');
   const [addMerchant, setAddMerchant] = useState(false);
   const resource = useResource(useCallback(async () => {
-    const [stats, settlements, merchants, events] = await Promise.all([
-      api<Stats>('/admin/stats'), api<Settlement[]>('/admin/settlements'), api<MerchantSummary[]>('/admin/merchants'), api<Event[]>('/admin/events'),
+    const [stats, analytics, settlements, merchants, events] = await Promise.all([
+      api<Stats>('/admin/stats'),
+      api<Analytics>('/admin/analytics'),
+      api<Settlement[]>('/admin/settlements'),
+      api<MerchantSummary[]>('/admin/merchants'),
+      api<Event[]>('/admin/events'),
     ]);
-    return { stats, settlements, merchants, events };
+    return { stats, analytics, settlements, merchants, events };
   }, [api]));
   if (!resource.data) return <Loading error={resource.error} />;
-  const { stats, settlements, merchants, events } = resource.data;
+  const { stats, analytics, settlements, merchants, events } = resource.data;
   const shownSettlements = settlements.filter(item => settlementFilter === 'ALL' || item.status === settlementFilter);
   const shownEvents = events.filter(item => eventFilter === 'ALL' || eventState(item) === eventFilter);
 
   const settledCount = settlements.filter(row => row.status === 'SETTLED').length;
   const pendingSettlementCount = settlements.filter(row => row.status === 'PENDING').length;
   const cancelledSettlementCount = settlements.filter(row => row.status === 'CANCELLED').length;
+  const doneEvents = events.filter(row => eventState(row) === 'DONE').length;
+  const pendingOutbox = events.filter(row => eventState(row) === 'PENDING').length;
+  const failedOutbox = events.filter(row => eventState(row) === 'FAILED').length;
   const funnelMax = Math.max(stats.trips, stats.redemptions, 1);
 
+  const miniMetrics: { label: string; value: string; note: string; accent: string }[] = [
+    { label: '在售商品', value: format(analytics.active_products), note: merchants.length + ' 家合作商户', accent: '#2563eb' },
+    { label: '已履约订单', value: format(stats.fulfilled_orders), note: '商户已完成核销', accent: '#059669' },
+    { label: '待结算订单', value: format(stats.pending_settlements), note: '待管理员清算', accent: '#d97706' },
+    { label: '库存预警', value: format(stats.low_stock_products), note: '库存 ≤ 5 件', accent: '#f59e0b' },
+    { label: '已退款订单', value: format(stats.refunded_orders), note: '用户退回积分', accent: '#e11d48' },
+    { label: '失败事件', value: format(stats.failed_events), note: '待处理 ' + stats.pending_events + ' 条', accent: stats.failed_events > 0 ? '#e11d48' : '#0891b2' },
+  ];
+
+  const trendData = analytics.daily_trend.map(day => ({
+    label: day.date,
+    primary: trendMetric === 'points' ? day.points : day.trips,
+    secondary: trendMetric === 'points' ? Math.round(day.saved_kg) : day.redemptions,
+  }));
+
+  const modeSlices = analytics.mode_breakdown.map(item => ({
+    key: item.mode,
+    label: item.label,
+    value: item.saved_kg,
+    color: modeColors[item.mode],
+    display: item.saved_kg.toFixed(1) + ' kg · ' + item.trips + '次',
+  }));
+
+  const categoryBars = analytics.category_distribution.slice(0, 9).map((item, idx) => ({
+    key: item.category,
+    label: item.category,
+    value: item.products,
+    sub: '总库存 ' + format(item.stock),
+    color: barPalette[idx % barPalette.length],
+  }));
+
   return <>
-    <PageHead tag="OPERATIONS CENTER" title="运营管理中心" description="查看全站低碳成果，追踪事件处理与商户积分清算。">
+    <PageHead tag="OPERATIONS CENTER" title="运营管理中心" description="全站碳减排态势、商城供给结构、订单闭环与清算总览。">
       <ActionButton className="outline" disabled={resource.loading} busyText="处理中…" run={async () => {
         const { processed } = await api<{ processed: number }>('/admin/events/process', 'POST');
         notify('已处理 ' + processed + ' 个事件');
         resource.reload();
       }}>↻ 重试待处理事件 ({stats.pending_events})</ActionButton>
     </PageHead>
-    <div className="cards cards-3">{statCards.map(({ key, ...card }) => <Stat key={key} {...card}
-      value={format(stats[key]) + (key === 'saved_kg' ? ' kg' : '')} />)}</div>
-    <div className="grid-two" style={{ marginBottom: 20 }}>
+
+    <div className="admin-bento-top">
+      <section className="admin-command-card">
+        <div className="admin-command-head">
+          <span className="eyebrow">CARBON IMPACT OVERVIEW</span>
+          <span className="admin-live-tag"><span className="online-dot" />实时聚合</span>
+        </div>
+        <div className="admin-command-value">
+          <strong>{format(stats.saved_kg)}</strong><span>kg CO₂e</span>
+        </div>
+        <p className="admin-command-sub">平台累计绿色减碳总量 · 覆盖 {format(analytics.total_distance_km)} km 绿色里程</p>
+        <div className="admin-command-metrics">
+          <div><span>注册居民</span><b>{format(stats.users)}</b></div>
+          <div><span>已完成行程</span><b>{format(stats.trips)}</b></div>
+          <div><span>平台发放积分</span><b>{format(stats.issued_points)}</b></div>
+        </div>
+      </section>
+
+      <div className="admin-mini-grid">
+        {miniMetrics.map(item => <div className="admin-mini-card" key={item.label} style={{ borderTopColor: item.accent }}>
+          <span className="admin-mini-label">{item.label}</span>
+          <strong className="admin-mini-val">{item.value}</strong>
+          <small className="admin-mini-note">{item.note}</small>
+        </div>)}
+      </div>
+    </div>
+
+    <div className="admin-bento-charts">
       <section className="surface">
-        <div className="surface-title"><h3>核心业务闭环转化</h3><span className="tag">实时统计</span></div>
-        <p className="sub">从绿色行程到商城兑换、核销与清算的链路进展</p>
+        <div className="surface-title">
+          <div>
+            <h3>近 7 天平台活跃趋势</h3>
+            <p className="sub" style={{ margin: '4px 0 0' }}>按日追踪碳积分发放与绿色出行增量</p>
+          </div>
+          <div className="chart-switch" role="group" aria-label="切换趋势指标">
+            <button type="button" className={trendMetric === 'points' ? 'chart-tab active' : 'chart-tab'} onClick={() => setTrendMetric('points')}>积分与减碳</button>
+            <button type="button" className={trendMetric === 'trips' ? 'chart-tab active' : 'chart-tab'} onClick={() => setTrendMetric('trips')}>行程与兑换</button>
+          </div>
+        </div>
+        <MultiAreaChart
+          data={trendData}
+          primaryLabel={trendMetric === 'points' ? '发放积分' : '完成行程（次）'}
+          secondaryLabel={trendMetric === 'points' ? '减碳量（kg）' : '兑换订单（笔）'}
+          primaryColor={trendMetric === 'points' ? '#059669' : '#2563eb'}
+          secondaryColor={trendMetric === 'points' ? '#0ea5e9' : '#f59e0b'}
+        />
+      </section>
+
+      <section className="surface">
+        <div className="surface-title"><h3>出行方式减碳占比</h3><span className="tag">共 {format(stats.trips)} 次</span></div>
+        <p className="sub">按公交、地铁、骑行、步行统计减碳贡献</p>
+        <DonutChart
+          slices={modeSlices}
+          centerValue={stats.saved_kg.toFixed(1)}
+          centerLabel="累计 kg"
+          emptyText="暂无已到账绿色行程数据。"
+        />
+      </section>
+    </div>
+
+    <div className="admin-bento-triple">
+      <section className="surface">
+        <div className="surface-title"><h3>商城品类供给分布</h3><span className="tag">{analytics.category_distribution.length} 个品类</span></div>
+        <p className="sub">各品类当前在售商品数量分布</p>
+        <ColumnBarChart data={categoryBars} unit=" 件" />
+      </section>
+
+      <section className="surface">
+        <div className="surface-title"><h3>核心业务闭环转化</h3><span className="tag">全链路</span></div>
+        <p className="sub">行程 → 兑换 → 核销 → 清算各节点流转</p>
         <FunnelBars items={[
           { label: '已完成绿色行程', value: stats.trips, percent: (stats.trips / funnelMax) * 100, color: '#06b6d4', detail: format(stats.trips) + ' 次' },
           { label: '产生兑换订单', value: stats.redemptions, percent: (stats.redemptions / funnelMax) * 100, color: '#3b82f6', detail: format(stats.redemptions) + ' 笔' },
@@ -94,9 +194,10 @@ export function Admin({ applications, focusApplications }: {
           { label: '平台已完成清算', value: settledCount, percent: (settledCount / funnelMax) * 100, color: '#7c3aed', detail: format(settledCount) + ' 笔' },
         ]} />
       </section>
+
       <section className="surface">
-        <div className="surface-title"><h3>商户清算状态分布</h3><span className="tag">共 {format(settlements.length)} 笔</span></div>
-        <p className="sub">按清算单当前处理状态统计占比</p>
+        <div className="surface-title"><h3>清算与事件健康度</h3><span className="tag">共 {format(settlements.length)} 笔</span></div>
+        <p className="sub">商户清算状态占比与异步事件处理概况</p>
         <DonutChart
           slices={[
             { key: 'settled', label: '已清算', value: settledCount, color: '#10b981', display: settledCount + ' 笔' },
@@ -107,6 +208,14 @@ export function Admin({ applications, focusApplications }: {
           centerLabel="清算单总数"
           emptyText="暂无商户清算记录。"
         />
+        {events.length > 0 && <>
+          <hr className="line" />
+          <RatioStrip items={[
+            { key: 'done', label: '事件已完成', value: doneEvents, color: '#10b981', display: doneEvents + ' 条' },
+            { key: 'pending', label: '待处理', value: pendingOutbox, color: '#f59e0b', display: pendingOutbox + ' 条' },
+            { key: 'failed', label: '失败', value: failedOutbox, color: '#e11d48', display: failedOutbox + ' 条' },
+          ]} />
+        </>}
       </section>
     </div>
     <MerchantApplications resource={applications} focusRequest={focusApplications} onApproved={resource.reload} />

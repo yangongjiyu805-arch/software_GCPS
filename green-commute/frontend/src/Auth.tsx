@@ -66,7 +66,7 @@ export function Auth({ api, registration, role, onRoleChange, onSession, notify 
     try {
       const { cooldown } = await api<{ cooldown: number }>('/auth/email/send-code', 'POST', { email: address.value.trim() });
       setCooldown(cooldown || 60);
-      notify('验证码已发送，请查收或查看服务端控制台');
+      notify('验证码已发送，请前往邮箱查收');
     } catch (error) {
       notify(errorMessage(error));
     } finally {
@@ -93,8 +93,8 @@ export function Auth({ api, registration, role, onRoleChange, onSession, notify 
     <div className="login-copy">
       <div className="eyebrow">GREEN MOBILITY REWARDS</div>
       <h1>让每一段路程，<br /><span>都为城市添一抹绿。</span></h1>
-      <p>记录低碳出行，查看减排估算，获得绿色积分并兑换商城商品。</p>
-      <div className="mini-feature"><span>◉ 可核对的减排估算</span><span>◉ 可追溯积分账本</span><span>◉ 商户运营清算</span></div>
+      <p>记录低碳出行，查看碳减排成果，获得绿色积分并兑换商城商品。</p>
+      <div className="mini-feature"><span>◉ 可核对的减排记录</span><span>◉ 可追溯积分账本</span><span>◉ 商户运营清算</span></div>
     </div>
     <div className="login-card">
       <div className="card-heading">
@@ -154,7 +154,7 @@ export function Auth({ api, registration, role, onRoleChange, onSession, notify 
           </button>
         </div>
         <button type="submit" className="primary block" id="email-submit" disabled={submitting}>{active.label} <span>↗</span></button>
-        <p className="hint">验证码默认打印在服务端控制台，配置 SMTP 后才会发送到邮箱。
+        <p className="hint">验证码 5 分钟内有效，请前往邮箱查收。
           {mode === 'email-register' ? '注册成功后可使用邮箱登录。' : '未注册邮箱请先选择“邮箱注册”。'}
         </p>
       </form>

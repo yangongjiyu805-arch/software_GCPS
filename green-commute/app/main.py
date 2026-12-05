@@ -691,6 +691,71 @@ def platform_stats(u:User=Depends(require_role('admin')),db:Session=Depends(get_
                        OutboxEvent.state=='PENDING',OutboxEvent.attempts>0)) or 0)
     return summary
 
+@app.get('/api/admin/analytics')
+def admin_analytics(u:User=Depends(require_role('admin')),db:Session=Depends(get_db)):
+    bj=timezone(timedelta(hours=8))
+    today_bj=utcnow().replace(tzinfo=timezone.utc).astimezone(bj).date()
+    days=[today_bj-timedelta(days=offset) for offset in range(6,-1,-1)]
+    window_start=datetime.combine(days[0],time.min,bj).astimezone(timezone.utc).replace(tzinfo=None)
+    buckets={d:{'date':d.strftime('%m/%d'),'trips':0,'saved_g':0,'points':0,'redemptions':0} for d in days}
+
+    recent_trips=db.execute(
+        select(Trip.created_at,Trip.saved_g,Trip.points)
+        .where(Trip.status=='AWARDED',Trip.created_at>=window_start)
+    ).all()
+    for created_at,saved_g,pts in recent_trips:
+        day=created_at.replace(tzinfo=timezone.utc).astimezone(bj).date()
+        if day in buckets:
+            buckets[day]['trips']+=1
+            buckets[day]['saved_g']+=int(saved_g or 0)
+            buckets[day]['points']+=int(pts or 0)
+
+    recent_orders=db.scalars(select(Redemption.created_at).where(Redemption.created_at>=window_start)).all()
+    for created_at in recent_orders:
+        day=created_at.replace(tzinfo=timezone.utc).astimezone(bj).date()
+        if day in buckets:
+            buckets[day]['redemptions']+=1
+
+    daily_trend=[{
+        'date':buckets[d]['date'],
+        'trips':buckets[d]['trips'],
+        'saved_kg':round(buckets[d]['saved_g']/1000,2),
+        'points':buckets[d]['points'],
+        'redemptions':buckets[d]['redemptions'],
+    } for d in days]
+
+    mode_labels={'bus':'公交','metro':'地铁','bike':'骑行','walk':'步行'}
+    mode_rows=db.execute(
+        select(Trip.mode,func.count(),func.coalesce(func.sum(Trip.distance_m),0),func.coalesce(func.sum(Trip.saved_g),0))
+        .where(Trip.status=='AWARDED').group_by(Trip.mode)
+    ).all()
+    mode_map={m:(int(cnt),int(dist),int(sg)) for m,cnt,dist,sg in mode_rows}
+    mode_breakdown=[{
+        'mode':m,
+        'label':label,
+        'trips':mode_map.get(m,(0,0,0))[0],
+        'distance_km':round(mode_map.get(m,(0,0,0))[1]/1000,1),
+        'saved_kg':round(mode_map.get(m,(0,0,0))[2]/1000,2),
+    } for m,label in mode_labels.items()]
+
+    cat_rows=db.execute(
+        select(Product.category,func.count(),func.coalesce(func.sum(Product.stock),0))
+        .where(Product.active.is_(True))
+        .group_by(Product.category)
+        .order_by(func.count().desc(),func.sum(Product.stock).desc(),Product.category)
+    ).all()
+    category_distribution=[{'category':cat,'products':int(cnt),'stock':int(stk)} for cat,cnt,stk in cat_rows]
+
+    total_distance_m=db.scalar(select(func.coalesce(func.sum(Trip.distance_m),0)).where(Trip.status=='AWARDED')) or 0
+    active_products=db.scalar(select(func.count()).select_from(Product).where(Product.active.is_(True))) or 0
+    return {
+        'daily_trend':daily_trend,
+        'mode_breakdown':mode_breakdown,
+        'category_distribution':category_distribution,
+        'total_distance_km':round(int(total_distance_m)/1000,1),
+        'active_products':int(active_products),
+    }
+
 @app.get('/api/admin/events')
 def admin_events(state:EventState='all',limit:int=Query(default=100,ge=1,le=200),
                  u:User=Depends(require_role('admin')),db:Session=Depends(get_db)):

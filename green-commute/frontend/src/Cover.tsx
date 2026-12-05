@@ -21,7 +21,7 @@ export function Cover() {
           <div>
             <p className="category">城市绿色出行积分平台</p>
             <h1 id="cover-title">记录绿色出行<span>攒积分兑好物</span></h1>
-            <p className="summary">模拟记录步行、骑行、公交和地铁行程。查看减排估算和积分明细，累积积分到商城兑换。</p>
+            <p className="summary">记录步行、骑行、公交和地铁行程，查看碳减排与积分明细，累积积分到商城兑换好物。</p>
             <nav className="hero-actions" id="login-entries" aria-label="登录入口">
               <a className="button" href="/login?role=resident">居民登录</a>
               <a className="button secondary" href="/login?role=merchant">商户登录</a>
@@ -47,7 +47,7 @@ export function Cover() {
         <h2 className="sr-only" id="features-title">平台功能</h2>
         <div className="container feature-grid">
           <div className="feature green"><span className="feature-symbol" aria-hidden="true">↗</span><h3>绿色行程</h3><p>查询个人出行记录</p></div>
-          <div className="feature blue"><span className="feature-symbol" aria-hidden="true">≈</span><h3>减排估算</h3><p>按教学规则计算减排量</p></div>
+          <div className="feature blue"><span className="feature-symbol" aria-hidden="true">≈</span><h3>减排计算</h3><p>按平台规则自动核算减排量</p></div>
           <div className="feature teal"><span className="feature-symbol" aria-hidden="true">≡</span><h3>积分明细</h3><p>查看余额与积分流水</p></div>
           <div className="feature violet"><span className="feature-symbol" aria-hidden="true">◇</span><h3>积分商城</h3><p>兑换商品并查询订单状态</p></div>
         </div>
@@ -69,7 +69,7 @@ export function Cover() {
             <img className="step-art" src="https://images.unsplash.com/photo-1638408536233-3920bfa88dbe?auto=format&amp;fit=crop&amp;w=640&amp;h=340&amp;q=78"
                  alt="公交乘客查看手机" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
             <h3><span className="step-number" aria-hidden="true">2</span>查看积分</h3>
-            <p>查看行程的减排估算和积分到账情况。</p>
+            <p>查看行程的碳减排与积分到账情况。</p>
           </li>
           <li className="step teal">
             <img className="step-art" src="https://images.unsplash.com/photo-1761470744784-3e1ab858ab5d?auto=format&amp;fit=crop&amp;w=640&amp;h=340&amp;q=78"
@@ -88,7 +88,7 @@ export function Cover() {
     </main>
     <footer>
       <div className="container footer-inner">
-        <p>青行 GreenGo · 绿色出行教学原型</p>
+        <p>青行 GreenGo · 城市绿色出行积分平台</p>
         <p className="credits">
           <a href="https://commons.wikimedia.org/wiki/File:Map_of_central_Copenhagen.png">地图 · © OpenStreetMap 贡献者（裁切显示）</a>
           <a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a>

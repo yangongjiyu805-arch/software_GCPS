@@ -196,7 +196,7 @@ export function App() {
             </WorkspaceContext.Provider>
             : <Auth key={loginRole + registration} role={loginRole} registration={registration} onRoleChange={selectLoginRole}
                 api={api} onSession={changeSession} notify={notify} />}
-          <footer className="footer">GREEN GO © 2026 · 减排量按平台规则估算，结果不用于官方碳核证。</footer>
+          <footer className="footer">GREEN GO © 2026 · 城市绿色出行积分平台</footer>
         </div>
       </main>
     </div>

@@ -1163,6 +1163,162 @@ input:focus, select:focus, textarea:focus {
 .admin-row strong { display: block; font-size: 14.5px; color: var(--ink); }
 .admin-row small { display: block; margin-top: 3px; font-size: 13px; color: var(--ink-muted); }
 
+/* ---- Admin Executive Bento Analytics Cockpit ---- */
+.admin-bento-top {
+  display: grid;
+  grid-template-columns: minmax(320px, 1.08fr) minmax(0, 1.42fr);
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.admin-command-card {
+  position: relative;
+  overflow: hidden;
+  padding: 24px 26px;
+  background: linear-gradient(132deg, #0f172a 0%, #132a42 54%, #0d4540 100%);
+  border: 1px solid #1e293b;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 14px 32px -16px rgba(15, 23, 42, 0.5);
+}
+
+.admin-command-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 92% 14%, rgba(52, 211, 153, 0.24), transparent 44%),
+    radial-gradient(circle at 12% 100%, rgba(56, 189, 248, 0.16), transparent 45%);
+  pointer-events: none;
+}
+
+.admin-command-card > * { position: relative; z-index: 1; }
+.admin-command-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.admin-command-head .eyebrow { color: #6ee7b7; }
+.admin-live-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.admin-command-value {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+
+.admin-command-value strong {
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-command-value span { font-size: 15px; font-weight: 700; color: #6ee7b7; }
+.admin-command-sub { margin: 0 0 18px; font-size: 13px; color: #cbd5e1; }
+
+.admin-command-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.admin-command-metrics span { display: block; font-size: 12px; color: #94a3b8; }
+.admin-command-metrics b { display: block; margin-top: 3px; font-size: 20px; font-weight: 800; color: #f8fafc; font-variant-numeric: tabular-nums; }
+
+.admin-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.admin-mini-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--brand);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: var(--shadow);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.admin-mini-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+.admin-mini-label { font-size: 12.5px; font-weight: 700; color: var(--ink-secondary); }
+.admin-mini-val { margin: 8px 0 3px; font-size: 26px; font-weight: 800; color: var(--ink); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.admin-mini-note { font-size: 12px; color: var(--ink-muted); }
+
+.admin-bento-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.admin-bento-triple {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.chart-legend-inline {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.chart-legend-inline span { display: inline-flex; align-items: center; gap: 6px; }
+
+.chart-switch {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--surface-hover);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+
+.chart-tab {
+  border: 0;
+  background: transparent;
+  padding: 5px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.chart-tab.active {
+  background: var(--ink);
+  color: #ffffff;
+}
+
+@media (max-width: 1240px) {
+  .admin-bento-top, .admin-bento-charts { grid-template-columns: 1fr; }
+  .admin-bento-triple { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 820px) {
+  .admin-mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-bento-triple { grid-template-columns: 1fr; }
+}
+
 /* ---- Login Page (Clean Guest Layout) ---- */
 .login-page {
   display: grid;

@@ -19,7 +19,7 @@ function greetingByHour() {
 }
 
 const sourceLabels: Record<Trip['source'], string> = {
-  legacy: '历史记录', simulated: '估算记录', imported: '导入', partner: '合作方', manual: '手动',
+  legacy: '历史记录', simulated: '出行记录', imported: '导入', partner: '合作方', manual: '手动',
 };
 
 function useTripsAndWallet(active = true) {
@@ -63,7 +63,7 @@ export function Dashboard() {
     </div>
     <div className="cards">
       <Stat tone="emerald" label="当前可用积分" value={format(wallet.balance)} note="每次绿色出行均可累积" icon="✳" />
-      <Stat tone="cyan" label="近期行程减碳" value={<>{saved.toFixed(2)} <small>kg</small></>} note="CO₂e 估算值" icon="☘" />
+      <Stat tone="cyan" label="近期行程减碳" value={<>{saved.toFixed(2)} <small>kg</small></>} note="累计 CO₂e 减排" icon="☘" />
       <Stat tone="blue" label="绿色行程" value={format(trips.length)} note="最近最多 100 条" icon="↗" />
       <Stat tone="violet" label="近期绿色里程" value={<>{distance.toFixed(1)} <small>km</small></>} note="已完成绿色出行里程" icon="◇" />
     </div>
@@ -187,7 +187,7 @@ export function Journey({ active }: { active: boolean }) {
                 setValid(event.currentTarget.validity.valid);
               }} /></label>
           </div>
-          <p className="hint" id="distance-hint">请输入 0.01–100 公里，最多两位小数。行程数据用于教学估算。</p>
+          <p className="hint" id="distance-hint">请输入 0.01–100 公里，最多两位小数。</p>
           <p className="hint" id="trip-number">{lastTrip ? '已保存行程编号：' + lastTrip : '行程保存后显示系统生成的编号。'}</p>
           {error && <p className="form-error" id="trip-error" role="alert">{error}</p>}
           <button className="primary block" type="submit" disabled={busy}>{busy ? '正在保存行程…' : '提交行程 · 获取积分'}</button>
