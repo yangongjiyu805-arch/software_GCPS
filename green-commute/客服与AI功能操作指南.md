@@ -1,6 +1,7 @@
 # GreenGo 客服中心 + AI 绿色出行助手：Anaconda Prompt 操作指南
 
 > 适用平台：Windows + Anaconda Prompt，沿用已有 `greengo` 环境和现有 SQLite 数据库。
+> 当前版本首次启动或升级前端后，请在 `green-commute` 目录执行 `npm --prefix frontend ci` 和 `npm --prefix frontend run build`。见 [启动与升级](README.md#1-启动与首次管理员)。
 
 ## 一、在原项目中升级（推荐，保留原来的积分与订单）
 
@@ -31,7 +32,7 @@ python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 浏览器访问 `http://127.0.0.1:8000`，按 **Ctrl + F5** 强制刷新缓存。使用已创建的账号登录。首次管理员与独立测试数据的配置见 [启动与升级](README.md#1-启动与首次管理员)。
 
 - 「客服中心」：居民与商户新建工单、发送补充消息；管理员查看全部工单、人工回复、更新状态。所有工单保存在当前数据库中。
-- 「AI 出行助手」：没设置 API Key 时显示“未配置大模型”，发送按钮禁用，右侧固定规则 FAQ 可用。**FAQ 是普通程序规则，并非 AI 生成。**
+- 「AI 出行助手」：没设置 API Key 时显示“未配置大模型”。居民可查询本人的行程、积分和兑换统计，各角色均可查看本地规则 FAQ。配置模型后可发送一般问答。
 
 ## 三、启用真实大模型（示例：DeepSeek OpenAI 兼容 API）
 

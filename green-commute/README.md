@@ -14,11 +14,11 @@
 
 商户工作台提供库存预警和兑换订单状态筛选，商城兑换按钮有确认与提交中保护，客服中心可以按待处理、处理中和已解决筛选工单并查看数量统计。
 
-**业务范围**：平台依据上报里程和当时生效的排放规则估算减排量及积分。商户维护商品、库存并处理兑换，管理员记录积分结算。网页使用原生 HTML/CSS/JS，后端支持 SQLite 和 MySQL 8。
+**业务范围**：平台依据上报里程和当时生效的排放规则估算减排量及积分。商户维护商品、库存并处理兑换，管理员记录积分结算。网页使用 React、TypeScript 和 Vite，后端支持 SQLite 和 MySQL 8。
 
 ## 1. 启动与首次管理员
 
-需要 Python 3.10+。在 `green-commute` 目录创建并启用虚拟环境，然后安装依赖。
+需要 Python 3.10+。构建前端推荐使用 Node.js 24（最低支持 Node.js 20.19 或 22.12）。在 `green-commute` 目录启用 Python 环境，安装依赖并构建网页。
 
 ```bash
 python -m venv .venv
@@ -26,6 +26,8 @@ python -m venv .venv
 source .venv/bin/activate
 # Windows PowerShell 使用 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
 正式启动设置 `ENVIRONMENT=production`、强随机 `JWT_SECRET` 和正式数据库的 `DATABASE_URL`。首次生成密钥可用 `python -c "import secrets; print(secrets.token_hex(32))"`。将结果保存到服务器的服务环境文件中，重启时沿用同一密钥。SQLite 默认路径为 `./green_commute.db`。
@@ -40,6 +42,8 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 打开 [本地网站](http://127.0.0.1:8000/) 或 [API 文档](http://127.0.0.1:8000/docs)。Windows Anaconda 使用方法见 [Anaconda 运行指南](Anaconda-运行指南.md)。
 
+开发前端时，可保持 FastAPI 在 8000 端口运行，在另一窗口执行 `npm --prefix frontend run dev`，然后访问 Vite 显示的地址。Vite 会把 `/api` 请求转发给 FastAPI。构建后由 FastAPI 提供 `frontend/dist` 内的网页和静态资源。
+
 ### 显式启用测试数据
 
 仅在单独的测试数据库中设置 `SEED_DEMO_DATA=1` 和 `ENVIRONMENT=development`，然后启动服务。空数据库会创建 `resident`、`merchant`、`admin` 和测试商品。默认测试密码为 `Demo@123456`，可以通过 `DEMO_PASSWORD` 覆盖。正式模式始终跳过测试数据初始化。
@@ -49,7 +53,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 1. 停止网页服务与后台任务，备份数据库。SQLite 在停止写入后备份数据库及存在的 WAL 文件，MySQL 先导出备份。
 2. 更新项目文件、安装本版依赖，再用**同一个正式数据库和服务环境**执行 `python -m scripts.upgrade_db`。该命令可以重复执行。它添加账号状态和会话版本，迁入每个商户已有商品品类，并补齐旧版账本和库存所需的字段与记录。
 3. 对含旧演示数据的数据库，先创建并验证一个新管理员。使用「账号管理」停用确认属于演示用途的居民和商户，或为它们重置密码。对旧演示管理员，可运行 `python -m scripts.create_admin admin --reset-password` 更换凭据。停用和重置会让旧会话失效，关联历史记录保留。
-4. 启动网页服务和后台任务，检查 `/api/health`，用不同角色登录验收。
+4. 构建前端，再启动网页服务和后台任务，检查 `/api/health`，用不同角色登录验收。
 
 已有 ECS 的 systemd 部署可用相同环境文件运行迁移。以下示例对应项目目录 `/opt/greengo`、服务账号 `greengo`，执行前先备份并更新发布目录及其虚拟环境。
 
@@ -60,7 +64,7 @@ systemd-run --pty --collect -p User=greengo -p WorkingDirectory=/opt/greengo -p 
 systemctl start greengo.service greengo-worker.service
 ```
 
-升级时已有可用正式管理员可跳过创建命令。公网入口通过 HTTPS 提供访问。
+在发布目录先执行 `npm --prefix frontend ci` 和 `npm --prefix frontend run build`，也可由构建机器提供 `frontend/dist`。升级时已有可用正式管理员可跳过创建命令。公网入口通过 HTTPS 提供访问。
 
 ## 2. 一条完整业务链
 
@@ -86,6 +90,8 @@ systemctl start greengo.service greengo-worker.service
 
 ## 4. 运行自动化测试
 
+先按启动步骤构建前端，网页路由测试会检查构建产物。
+
 ```bash
 python -m pytest -q tests
 ```
@@ -94,7 +100,7 @@ python -m pytest -q tests
 
 ## 5. 使用 MySQL + Docker Compose
 
-需要 Docker Engine 和 Compose 插件。复制 `.env.example` 为 `.env`，填写强随机 `JWT_SECRET`、`MYSQL_ROOT_PASSWORD` 和 `MYSQL_PASSWORD`。已有部署保留原 MySQL 凭据和数据卷，先备份并停止 `web` 和 `worker`。
+需要 Docker Engine 和 Compose 插件。Docker 构建会安装前端依赖并生成网页。复制 `.env.example` 为 `.env`，填写强随机 `JWT_SECRET`、`MYSQL_ROOT_PASSWORD` 和 `MYSQL_PASSWORD`。已有部署保留原 MySQL 凭据和数据卷，先备份并停止 `web` 和 `worker`。
 
 ```bash
 docker compose build web worker
@@ -139,12 +145,12 @@ app/
   services.py    核心规则、事务扣减与事件消费
   security.py    密码PBKDF2、JWT签名
   db.py          数据库与会话管理
-  static/        完整可操作的响应式网页
+frontend/       React 页面、TypeScript 类型与 Vite 配置
 scripts/
   worker.py      Outbox 消费进程
 tests/          pytest 集成/业务规则测试
 docs/           实验说明及新增模块设计、UML源文件、接口与数据库结构
-Dockerfile, docker-compose.yml, .github/workflows/tests.yml
+Dockerfile, docker-compose.yml
 ```
 
 ## 8. 诚信声明和协作约束

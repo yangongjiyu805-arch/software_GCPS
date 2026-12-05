@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from .db import get_db,SessionLocal,ensure_runtime_schema
 from .models import (User, EmailCode, Trip, Product, MerchantCategory, InventoryMovement, PointTransaction, Redemption, Settlement,
                      OutboxEvent, EmissionRule, SupportTicket, SupportMessage, utcnow)
-from .assistant_service import configuration, query_model
+from .assistant_service import configuration, personal_stats, personal_stats_topics, query_model
 from .security import create_token, decode_token, hash_password,verify_password
 from .email_service import (CODE_COOLDOWN_SECONDS, CODE_MAX_ATTEMPTS, CODE_TTL_SECONDS,
                             code_digest, generate_code, normalize_email, send_email_code)
@@ -683,15 +683,24 @@ def assistant_config(u:User=Depends(current_user)):
     return configuration()
 
 @app.post('/api/assistant/chat')
-async def assistant_chat(payload:AssistantChatIn,u:User=Depends(current_user)):
-    if not payload.message.strip():raise HTTPException(status_code=422,detail='问题不能为空')
-    return await query_model(payload.message.strip(),[x.model_dump() for x in payload.history])
+async def assistant_chat(payload:AssistantChatIn,u:User=Depends(current_user),db:Session=Depends(get_db)):
+    message=payload.message.strip()
+    if not message:raise HTTPException(status_code=422,detail='问题不能为空')
+    topics=personal_stats_topics(message)
+    if topics:
+        return personal_stats(db,u,message,topics)
+    return await query_model(message,[x.model_dump() for x in payload.history])
 
-STATIC=Path(__file__).resolve().parent/'static'
-app.mount('/assets',StaticFiles(directory=STATIC),name='assets')
-@app.get('/',include_in_schema=False)
-def index():return FileResponse(STATIC/'index.html')
+FRONTEND=Path(__file__).resolve().parents[1]/'frontend'/'dist'
+app.mount('/assets',StaticFiles(directory=FRONTEND/'assets',check_dir=False),name='assets')
 
+def index():
+    page=FRONTEND/'index.html'
+    if not page.is_file():
+        raise HTTPException(status_code=503,detail='请先构建前端：npm --prefix frontend run build')
+    return FileResponse(page,headers={'Cache-Control':'no-cache'})
+
+app.add_api_route('/',index,methods=['GET'],include_in_schema=False)
 for page in ('login','dashboard','journey','mall','wallet','orders',
              'merchant','admin','accounts','support','assistant','profile'):
     app.add_api_route(f'/{page}',index,methods=['GET'],include_in_schema=False)

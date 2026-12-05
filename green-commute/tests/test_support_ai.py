@@ -1,9 +1,10 @@
 """Real database end-to-end tests + fake HTTP provider to verify actual LLM plumbing."""
+from datetime import timedelta
 import pytest
 from app import assistant_service
-from app.models import SupportTicket, SupportMessage
+from app.models import SupportTicket, SupportMessage, Trip, utcnow
 from app.db import SessionLocal
-from test_api import client, login, api
+from test_api import client, login, api, trip
 
 
 def submit_ticket(c, h, subject='积分未到账', content='公交出行之后没有收到积分，请帮忙排查。'):
@@ -76,6 +77,37 @@ def test_ai_unconfigured_is_honest(client,monkeypatch):
     assert '尚未配置' in r.json()['detail']
 
 
+def test_assistant_stats_are_personal_and_use_the_ledger(client,monkeypatch):
+    for key in ('AI_API_KEY','AI_MODEL','AI_LOCAL_NO_KEY'):
+        monkeypatch.delenv(key,raising=False)
+    resident=login(client)
+    other=client.post('/api/auth/register',json={'username':'otherstats','password':'Test@123456'})
+    other_headers={'Authorization':'Bearer '+other.json()['access_token']}
+    assert trip(client,other_headers,'stats-other',distance='80').status_code==200
+    assert trip(client,resident,'stats-current',distance='30').status_code==200
+    assert trip(client,resident,'stats-old',distance='10').status_code==200
+    with SessionLocal() as db:
+        db.query(Trip).filter_by(client_trip_id='stats-old').one().created_at=utcnow()-timedelta(days=15)
+        db.commit()
+    product=api(client,'get','/api/products',resident).json()[0]
+    order=api(client,'post','/api/redemptions',resident,{'product_id':product['id'],'request_id':'stats-order'})
+    assert order.status_code==200,order.text
+    order_id=order.json()['redemption']['id']
+    refund=api(client,'post',f'/api/redemptions/{order_id}/refund',resident)
+    assert refund.status_code==200,refund.text
+
+    question={'message':'最近我的行程信息、积分账单和兑换订单'}
+    answer=api(client,'post','/api/assistant/chat',resident,question).json()
+    assert answer['mode']=='personal_stats' and answer['model'] is None
+    assert '行程：1 次，30.00 公里，估算减排 3.300' in answer['answer']
+    assert f"含退款 {product['cost']} 分" in answer['answer']
+    assert f"支出 {product['cost']} 分" in answer['answer']
+    assert '兑换订单：1 笔（已退款 1 笔）' in answer['answer']
+    other_answer=api(client,'post','/api/assistant/chat',other_headers,question).json()['answer']
+    assert '行程：1 次，80.00 公里' in other_answer and '兑换订单：0 笔' in other_answer
+    assert api(client,'post','/api/assistant/chat',login(client,'merchant'),question).status_code==403
+
+
 def test_ai_real_provider_adapter_and_redaction(client,monkeypatch):
     monkeypatch.setenv('AI_API_KEY','fake-provider-secret-should-not-be-exposed')
     monkeypatch.setenv('AI_MODEL','mock-chat-1')
@@ -142,9 +174,8 @@ def test_ai_local_url_validation(client,monkeypatch):
     assert r.status_code==503 and 'HTTPS' in r.text
 
 
-def test_static_new_modules_and_login_guard(client):
-    page=client.get('/').text
-    assert 'id="support"' in page and 'id="assistant"' in page
-    assert client.get('/assets/support-ai.js').status_code==200
-    assert "['dashboard','journey','mall','wallet','orders','support','assistant']" in client.get('/assets/app.js').text
-    assert 'AI_GREEN' not in page  # No spurious server rendered AI content before sign-in.
+def test_support_and_assistant_routes_require_login_for_data(client):
+    for page in ('/support','/assistant'):
+        assert client.get(page).status_code==200
+    assert client.get('/api/support/tickets').status_code==401
+    assert client.get('/api/assistant/config').status_code==401
