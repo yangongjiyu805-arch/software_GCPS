@@ -1,11 +1,19 @@
+@font-face {
+  font-family: 'GreenGoDisplay';
+  src: url('./assets/greengo-display.woff2') format('woff2');
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
-  --ink: #13233a;
-  --muted: #000;
-  --line: #e4ebf1;
-  --green: #087854;
-  --blue: #1557cb;
-  --shadow: 0 14px 42px #203c6620;
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #e2e8f0;
+  --green: #059669;
+  --blue: #2563eb;
+  --shadow: 0 14px 42px rgba(15, 23, 42, 0.12);
 }
 * { box-sizing: border-box; }
 html { scroll-padding-top: 84px; }
@@ -78,11 +86,21 @@ h1, h2, h3, p { margin: 0; }
 }
 h1 {
   margin: 19px 0 22px;
-  font-size: clamp(2.85rem, 5.2vw, 5.3rem);
-  line-height: 1.1;
-  letter-spacing: -.045em;
+  font-family: 'GreenGoDisplay', "Smiley Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-weight: 400;
+  font-size: clamp(3.1rem, 5.6vw, 5.6rem);
+  line-height: 1.14;
+  letter-spacing: 0.03em;
+  color: var(--ink);
 }
-h1 span { display: block; color: var(--green); }
+h1 span {
+  display: block;
+  background: linear-gradient(95deg, #059669 0%, #0284c7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 6px 18px rgba(5, 150, 105, 0.16));
+}
 .summary { max-width: 30em; color: var(--muted); font-size: clamp(1.02rem, 1.45vw, 1.22rem); }
 .hero-actions { flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 .hero-actions .button { min-height: 48px; min-width: 126px; }
@@ -197,4 +215,18 @@ footer { border-top: 1px solid var(--line); color: var(--muted); }
   .ledger-card { bottom: 14px; left: 14px; }
   .overlay-card { padding: 13px; }
   .step { padding: 12px; }
+}
+
+/* Crisp architectural rectangular geometry matching workspace. */
+.brand-mark,
+.button,
+.category,
+.modes span,
+.preview,
+.overlay-card,
+.feature-symbol,
+.step,
+.step-art,
+.step-number {
+  border-radius: 0;
 }

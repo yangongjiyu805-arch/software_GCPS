@@ -1,9 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { User } from './api';
+import type { Api, User } from './api';
 import { settlementLabels } from './models';
 import type { MerchantSummary, SettlementStatus, TripMode } from './models';
-import { ActionButton, Filter, FormDialog, Loading, PageHead, Stat, Status, Table, field, format, time, useResource, useWorkspace } from './shared';
+import { ActionButton, Filter, FormDialog, Loading, PageHead, PasswordInput, Stat, Status, Table, UsernameInput, field, format, time, useResource, useWorkspace } from './shared';
+import type { StatTone } from './shared';
+import { DonutChart, FunnelBars } from './Charts';
 
 type Settlement = { redemption_id: number; merchant_id: number; points: number; status: SettlementStatus };
 type Event = { id: number; kind: string; reference_id: number; state: 'PENDING' | 'DONE'; attempts: number; error: string | null; created_at: string };
@@ -19,19 +21,38 @@ type Rule = {
 
 const eventState = (event: Event): EventState => event.state === 'PENDING' && event.attempts > 0 ? 'FAILED' : event.state;
 const eventLabels: Record<EventState, string> = { PENDING: '待处理', FAILED: '失败', DONE: '已完成' };
-const statCards: { key: keyof Stats; label: string; note: string; icon: string }[] = [
-  { key: 'users', label: '注册居民', note: '城市低碳参与者', icon: '◉' },
-  { key: 'trips', label: '已完成行程', note: '已发放积分的行程', icon: '↗' },
-  { key: 'saved_kg', label: '减碳总量', note: '平台累计 CO₂e', icon: '☘' },
-  { key: 'issued_points', label: '平台发放积分', note: '历史发放总量', icon: '✳' },
-  { key: 'fulfilled_orders', label: '已履约订单', note: '商户已完成核销', icon: '✓' },
-  { key: 'refunded_orders', label: '已退款订单', note: '用户已完成退款', icon: '↶' },
-  { key: 'low_stock_products', label: '库存预警', note: '在售商品库存不高于5件', icon: '!' },
-  { key: 'pending_settlements', label: '待结算', note: '商户待结算订单', icon: '▣' },
-  { key: 'failed_events', label: '失败事件', note: '需要管理员关注', icon: '⚠' },
+const statCards: { key: keyof Stats; label: string; note: string; icon: string; tone: StatTone }[] = [
+  { key: 'users', label: '注册居民', note: '城市低碳参与者', icon: '◉', tone: 'blue' },
+  { key: 'trips', label: '已完成行程', note: '已发放积分的行程', icon: '↗', tone: 'cyan' },
+  { key: 'saved_kg', label: '减碳总量', note: '平台累计 CO₂e', icon: '☘', tone: 'emerald' },
+  { key: 'issued_points', label: '平台发放积分', note: '历史发放总量', icon: '✳', tone: 'violet' },
+  { key: 'fulfilled_orders', label: '已履约订单', note: '商户已完成核销', icon: '✓', tone: 'emerald' },
+  { key: 'refunded_orders', label: '已退款订单', note: '用户已完成退款', icon: '↶', tone: 'rose' },
+  { key: 'low_stock_products', label: '库存预警', note: '在售商品库存不高于5件', icon: '!', tone: 'amber' },
+  { key: 'pending_settlements', label: '待结算', note: '商户待结算订单', icon: '▣', tone: 'amber' },
+  { key: 'failed_events', label: '失败事件', note: '需要管理员关注', icon: '⚠', tone: 'rose' },
 ];
 
-export function Admin() {
+type MerchantApplication = {
+  id: number; username: string; display_name: string; contact_name: string; contact: string; created_at: string;
+};
+
+export function useMerchantApplications(api: Api, enabled: boolean) {
+  const resource = useResource(useCallback(() => api<MerchantApplication[]>('/admin/merchant-applications'), [api]), enabled);
+  const { reload } = resource;
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = window.setInterval(reload, 30_000);
+    return () => window.clearInterval(timer);
+  }, [enabled, reload]);
+  return resource;
+}
+
+type ApplicationsResource = ReturnType<typeof useMerchantApplications>;
+
+export function Admin({ applications, focusApplications }: {
+  applications: ApplicationsResource; focusApplications: number;
+}) {
   const { api, notify } = useWorkspace();
   const [settlementFilter, setSettlementFilter] = useState<SettlementStatus | 'ALL'>('ALL');
   const [eventFilter, setEventFilter] = useState<EventState | 'ALL'>('ALL');
@@ -47,13 +68,12 @@ export function Admin() {
   const shownSettlements = settlements.filter(item => settlementFilter === 'ALL' || item.status === settlementFilter);
   const shownEvents = events.filter(item => eventFilter === 'ALL' || eventState(item) === eventFilter);
 
+  const settledCount = settlements.filter(row => row.status === 'SETTLED').length;
+  const pendingSettlementCount = settlements.filter(row => row.status === 'PENDING').length;
+  const cancelledSettlementCount = settlements.filter(row => row.status === 'CANCELLED').length;
+  const funnelMax = Math.max(stats.trips, stats.redemptions, 1);
+
   return <>
-    <section className="surface section-gap">
-      <div className="surface-title"><h3>商户账号</h3><button id="new-merchant" type="button" className="primary" onClick={() => setAddMerchant(true)}>新增商户</button></div>
-      <div>{merchants.length ? merchants.map(merchant => <div className="admin-row" key={merchant.id}><div>
-        <strong>{merchant.display_name}</strong><small>账号 #{merchant.id} · {merchant.product_count} 件在售商品</small>
-      </div></div>) : <p className="empty">暂无商户</p>}</div>
-    </section>
     <PageHead tag="OPERATIONS CENTER" title="运营管理中心" description="查看全站低碳成果，追踪事件处理与商户积分清算。">
       <ActionButton className="outline" disabled={resource.loading} busyText="处理中…" run={async () => {
         const { processed } = await api<{ processed: number }>('/admin/events/process', 'POST');
@@ -61,9 +81,36 @@ export function Admin() {
         resource.reload();
       }}>↻ 重试待处理事件 ({stats.pending_events})</ActionButton>
     </PageHead>
-    <div className="cards">{statCards.map(({ key, ...card }) => <Stat key={key} {...card}
+    <div className="cards cards-3">{statCards.map(({ key, ...card }) => <Stat key={key} {...card}
       value={format(stats[key]) + (key === 'saved_kg' ? ' kg' : '')} />)}</div>
-    <section className="surface">
+    <div className="grid-two" style={{ marginBottom: 20 }}>
+      <section className="surface">
+        <div className="surface-title"><h3>核心业务闭环转化</h3><span className="tag">实时统计</span></div>
+        <p className="sub">从绿色行程到商城兑换、核销与清算的链路进展</p>
+        <FunnelBars items={[
+          { label: '已完成绿色行程', value: stats.trips, percent: (stats.trips / funnelMax) * 100, color: '#06b6d4', detail: format(stats.trips) + ' 次' },
+          { label: '产生兑换订单', value: stats.redemptions, percent: (stats.redemptions / funnelMax) * 100, color: '#3b82f6', detail: format(stats.redemptions) + ' 笔' },
+          { label: '商户已完成核销', value: stats.fulfilled_orders, percent: (stats.fulfilled_orders / funnelMax) * 100, color: '#10b981', detail: format(stats.fulfilled_orders) + ' 笔' },
+          { label: '平台已完成清算', value: settledCount, percent: (settledCount / funnelMax) * 100, color: '#7c3aed', detail: format(settledCount) + ' 笔' },
+        ]} />
+      </section>
+      <section className="surface">
+        <div className="surface-title"><h3>商户清算状态分布</h3><span className="tag">共 {format(settlements.length)} 笔</span></div>
+        <p className="sub">按清算单当前处理状态统计占比</p>
+        <DonutChart
+          slices={[
+            { key: 'settled', label: '已清算', value: settledCount, color: '#10b981', display: settledCount + ' 笔' },
+            { key: 'pending', label: '待清算', value: pendingSettlementCount, color: '#f59e0b', display: pendingSettlementCount + ' 笔' },
+            { key: 'cancelled', label: '已取消', value: cancelledSettlementCount, color: '#94a3b8', display: cancelledSettlementCount + ' 笔' },
+          ]}
+          centerValue={format(settlements.length)}
+          centerLabel="清算单总数"
+          emptyText="暂无商户清算记录。"
+        />
+      </section>
+    </div>
+    <MerchantApplications resource={applications} focusRequest={focusApplications} onApproved={resource.reload} />
+    <section className="surface section-gap">
       <div className="surface-title"><h3>商户结算管理</h3><span className="pill">兑换订单 {stats.redemptions} 笔</span></div>
       <p className="sub">商户完成核销后，可标记该订单已结算积分</p>
       <Filter value={settlementFilter} onChange={setSettlementFilter} options={[
@@ -82,6 +129,12 @@ export function Admin() {
           }}>完成清算</ActionButton> : '—'}</td>
         </tr>)}
       </Table>
+    </section>
+    <section className="surface section-gap">
+      <div className="surface-title"><h3>商户账号</h3><button id="new-merchant" type="button" className="primary" onClick={() => setAddMerchant(true)}>新增商户</button></div>
+      <div>{merchants.length ? merchants.map(merchant => <div className="admin-row" key={merchant.id}><div>
+        <strong>{merchant.display_name}</strong><small>账号 #{merchant.id} · {merchant.product_count} 件在售商品</small>
+      </div></div>) : <p className="empty">暂无商户</p>}</div>
     </section>
     <section className="surface section-gap">
       <div className="surface-title"><h3>事件处理记录</h3><span className="account-note">最近 {events.length} 条</span></div>
@@ -106,6 +159,50 @@ export function Admin() {
       <UsernameField /><StoreNameField /><PasswordField label="初始密码" />
     </FormDialog>}
   </>;
+}
+
+function MerchantApplications({ resource, focusRequest, onApproved }: {
+  resource: ApplicationsResource; focusRequest: number; onApproved: () => void;
+}) {
+  const { api, notify } = useWorkspace();
+  const section = useRef<HTMLElement>(null);
+  const [reviewing, setReviewing] = useState<number | null>(null);
+  const applications = resource.data ?? [];
+  useEffect(() => {
+    if (!focusRequest) return;
+    section.current?.scrollIntoView({ block: 'start' });
+    section.current?.focus({ preventScroll: true });
+  }, [focusRequest]);
+  async function review(id: number, decision: 'APPROVED' | 'REJECTED') {
+    setReviewing(id);
+    try {
+      await api('/admin/merchant-applications/' + id, 'PATCH', { decision });
+      notify(decision === 'APPROVED' ? '商户申请已通过，账号已开通' : '商户申请已驳回');
+      resource.reload();
+      if (decision === 'APPROVED') onApproved();
+    } finally {
+      setReviewing(null);
+    }
+  }
+  return <section className="surface section-gap" id="merchant-applications" ref={section} tabIndex={-1}
+    aria-labelledby="merchant-applications-title">
+    <div className="surface-title"><h3 id="merchant-applications-title">商户入驻申请{resource.data ? ' · 待审核 ' + applications.length + ' 条' : ''}</h3>
+      <button type="button" className="outline" disabled={resource.loading} onClick={resource.reload}>刷新申请</button></div>
+    {resource.error || !resource.data ? <Loading error={resource.error} /> :
+      <Table columns={['店铺', '用户名', '联系人', '联系方式', '申请时间', '操作']}
+        empty={!applications.length ? '暂无待审核申请' : undefined}>
+        {applications.map(row => <tr key={row.id}>
+          <td>{row.display_name}</td><td>{row.username}</td><td>{row.contact_name}</td>
+          <td>{row.contact}</td><td>{time(row.created_at)}</td>
+          <td><div className="filters">
+            <ActionButton className="small-action" disabled={reviewing !== null || resource.loading}
+              run={() => review(row.id, 'APPROVED')}>同意</ActionButton>
+            <ActionButton className="outline" disabled={reviewing !== null || resource.loading}
+              run={() => review(row.id, 'REJECTED')}>驳回</ActionButton>
+          </div></td>
+        </tr>)}
+      </Table>}
+  </section>;
 }
 
 function Rules() {
@@ -143,13 +240,19 @@ function Rules() {
 }
 
 function UsernameField({ value }: { value?: string }) {
-  return <label className="field">用户名<input name="username" defaultValue={value} required minLength={3} maxLength={48} pattern="[a-zA-Z0-9_]+" autoComplete="off" /></label>;
+  return <div className="field">
+    <label htmlFor="admin-username">用户名</label>
+    <UsernameInput id="admin-username" defaultValue={value} autoComplete="off" />
+  </div>;
 }
 function StoreNameField({ value }: { value?: string }) {
   return <label className="field">商户名称<input name="display_name" defaultValue={value} required maxLength={80} /></label>;
 }
 function PasswordField({ label }: { label: string }) {
-  return <label className="field full">{label}<input name="password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" /></label>;
+  return <div className="field full">
+    <label htmlFor="admin-password">{label}</label>
+    <PasswordInput id="admin-password" name="password" required minLength={8} maxLength={128} autoComplete="new-password" />
+  </div>;
 }
 
 export function Accounts() {

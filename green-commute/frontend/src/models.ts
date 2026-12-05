@@ -8,6 +8,9 @@ export interface Trip {
   client_trip_id: string;
   mode: TripMode;
   mode_name: string;
+  custom_mode_name: string | null;
+  origin: string | null;
+  destination: string | null;
   distance_km: number;
   saved_kg: number;
   points: number;
@@ -16,6 +19,14 @@ export interface Trip {
   rule_version: string | null;
   calculation: Calculation | null;
   created_at: string;
+}
+
+export interface TripHistory {
+  items: Trip[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
 }
 
 export interface TripDetail extends Trip {

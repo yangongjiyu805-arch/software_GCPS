@@ -3,6 +3,7 @@ import { operationId } from './api';
 import type { OrderStatus, Product, Redemption, SettlementStatus } from './models';
 import { orderLabels, settlementLabels } from './models';
 import { ActionButton, Filter, FormDialog, Loading, PageHead, Stat, Status, Table, field, format, time, useResource, useWorkspace } from './shared';
+import { DonutChart, RatioStrip } from './Charts';
 
 type Category = { id: number; name: string };
 type MerchantOrder = { redemption: Redemption; settlement_status: SettlementStatus };
@@ -36,10 +37,34 @@ export function Merchant() {
       <button className="primary" type="button" id="new-product" onClick={() => setEditor({ type: 'product' })}>新增商品</button>
     </PageHead>
     <div className="cards">
-      <Stat label="在售商品" value={format(active.length)} note="当前在售商品" icon="◇" />
-      <Stat label="兑换订单" value={format(orders.length)} note="收到的兑换请求" icon="▣" />
-      <Stat label="待履约" value={format(orderCount('TO_FULFILL'))} note="等待商户核销" icon="◫" />
-      <Stat label="库存预警" value={format(active.filter(item => item.stock <= 5).length)} note="库存不高于5件" icon="!" />
+      <Stat tone="blue" label="在售商品" value={format(active.length)} note="当前在售商品" icon="◇" />
+      <Stat tone="violet" label="兑换订单" value={format(orders.length)} note="收到的兑换请求" icon="▣" />
+      <Stat tone="amber" label="待履约" value={format(orderCount('TO_FULFILL'))} note="等待商户核销" icon="◫" />
+      <Stat tone="rose" label="库存预警" value={format(active.filter(item => item.stock <= 5).length)} note="库存不高于5件" icon="!" />
+    </div>
+    <div className="grid-two" style={{ marginBottom: 20 }}>
+      <section className="surface">
+        <div className="surface-title"><h3>订单履约分布</h3><span className="tag">共 {format(orders.length)} 笔</span></div>
+        <DonutChart
+          slices={[
+            { key: 'to_fulfill', label: '待核销', value: orderCount('TO_FULFILL'), color: '#f59e0b', display: orderCount('TO_FULFILL') + ' 笔' },
+            { key: 'fulfilled', label: '已核销', value: orderCount('FULFILLED'), color: '#10b981', display: orderCount('FULFILLED') + ' 笔' },
+            { key: 'refunded', label: '已退款', value: orderCount('REFUNDED'), color: '#f43f5e', display: orderCount('REFUNDED') + ' 笔' },
+          ]}
+          centerValue={format(orders.length)}
+          centerLabel="总订单"
+          emptyText="收到市民兑换订单后，此处显示履约状态占比。"
+        />
+      </section>
+      <section className="surface">
+        <div className="surface-title"><h3>商品库存健康度</h3><span className="tag">共 {format(products.length)} 件商品</span></div>
+        <p className="sub">实时追踪充足库存、低库存预警及售罄商品比例</p>
+        {products.length > 0 ? <RatioStrip items={[
+          { key: 'healthy', label: '库存充足 (>5)', value: products.filter(p => p.stock > 5).length, color: '#10b981', display: products.filter(p => p.stock > 5).length + ' 件' },
+          { key: 'low', label: '低库存预警 (1–5)', value: products.filter(p => p.stock > 0 && p.stock <= 5).length, color: '#f59e0b', display: products.filter(p => p.stock > 0 && p.stock <= 5).length + ' 件' },
+          { key: 'empty', label: '已售罄 (0)', value: products.filter(p => p.stock === 0).length, color: '#f43f5e', display: products.filter(p => p.stock === 0).length + ' 件' },
+        ]} /> : <p className="hint">上架商品后即可查看库存健康分布。</p>}
+      </section>
     </div>
     <section className="surface"><h3>商品管理</h3>
       <Table columns={['商品', '品类', '积分价格', '库存', '状态', '操作']} empty={!products.length ? '暂无商品' : undefined}>

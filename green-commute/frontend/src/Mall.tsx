@@ -5,6 +5,13 @@ import { Filter, Loading, PageHead, format, useResource, useWorkspace } from './
 
 const icons: Record<string, string> = { train: '🚇', bike: '🚲', bag: '🛍️', plant: '🪴', coffee: '☕', leaf: '🌱', gift: '🎁' };
 type Intent = { product_id: number; request_id: string; name: string };
+type Recommendations = {
+  profile: { days: number; trip_count: number; balance: number; modes: { name: string; count: number; distance_km: number }[] };
+  items: { product_id: number; reason: string }[];
+  model: string | null;
+  cached: boolean;
+  notice: string;
+};
 
 function readIntent(key: string): Intent | null {
   try {
@@ -22,6 +29,10 @@ export function Mall({ active }: { active: boolean }) {
   const [last, setLast] = useState<Redemption>();
   const [merchant, setMerchant] = useState<number | 'all'>('all');
   const [category, setCategory] = useState('');
+  const [recommendations, setRecommendations] = useState<Recommendations>();
+  const [recommending, setRecommending] = useState(false);
+  const [recommendationError, setRecommendationError] = useState('');
+  const recommendationPending = useRef(false);
   const sending = useRef(new Set<string>());
   const [, setRevision] = useState(0);
   const resource = useResource(useCallback(async () => {
@@ -41,6 +52,7 @@ export function Mall({ active }: { active: boolean }) {
       const result = await api<RedemptionResult>('/redemptions', 'POST', { product_id: intent.product_id, request_id: intent.request_id });
       if (!result?.redemption) throw new Error('未收到订单确认，请重试同一笔兑换');
       setLast(result.redemption);
+      setRecommendations(undefined);
       resolved = true;
       notify('订单 #' + result.redemption.id + ' 已确认，当前余额 ' + format(result.balance) + ' 积分');
     } catch (error) {
@@ -54,6 +66,22 @@ export function Mall({ active }: { active: boolean }) {
         setPending(old => old.filter(item => item.request_id !== intent.request_id));
         resource.reload();
       }
+    }
+  }
+
+  async function recommend() {
+    if (recommendationPending.current) return;
+    recommendationPending.current = true;
+    setRecommending(true);
+    setRecommendationError('');
+    try {
+      setRecommendations(await api<Recommendations>('/products/recommendations', 'POST'));
+      resource.reload();
+    } catch (error) {
+      setRecommendationError(errorMessage(error));
+    } finally {
+      recommendationPending.current = false;
+      setRecommending(false);
     }
   }
 
@@ -77,6 +105,33 @@ export function Mall({ active }: { active: boolean }) {
     <PageHead tag="REWARDS MARKETPLACE" title="积分兑换商城" description="查看全部商品，或选择指定商户和品类。">
       <span className="pill">当前积分 {format(wallet.balance)}</span>
     </PageHead>
+    <section className="surface section-gap" style={{ marginBottom: 22 }} aria-labelledby="recommendation-title" aria-busy={recommending}>
+      <div className="surface-title"><h3 id="recommendation-title">为你的绿色出行挑好物</h3><span className="tag">Green Go AI</span></div>
+      <p className="sub">结合近 7 天出行偏好、当前积分和在售商品，推荐适合你的兑换好物。</p>
+      <button type="button" className="primary" disabled={recommending} onClick={() => void recommend()}>
+        {recommending ? '正在分析出行偏好…' : recommendations ? '更新我的推荐' : '根据我的出行推荐'}
+      </button>
+      <p className="hint">点击后生成推荐，近期相同数据会复用结果。仅发送出行汇总和积分信息。</p>
+      {recommendationError && <p className="form-error" role="alert">{recommendationError}</p>}
+      {recommendations && <div aria-live="polite">
+        <p>近 {recommendations.profile.days} 天共 {recommendations.profile.trip_count} 次出行
+          {recommendations.profile.modes.length > 0 && ' · ' + recommendations.profile.modes.map(mode => `${mode.name} ${mode.count} 次`).join('、')}
+          {recommendations.profile.trip_count === 0 && ' · 先根据积分和商品用途为你挑选'}</p>
+        <div className="product-grid">{recommendations.items.map(item => {
+          const product = products.find(product => product.id === item.product_id);
+          if (!product) return null;
+          const unresolved = pending.some(intent => intent.product_id === product.id);
+          return <div className="product-card" key={product.id}><div className="product-body">
+            <span className="tag">{product.category}</span><div className="product-name">{product.name}</div>
+            <p style={{ overflowWrap: 'anywhere' }}>{item.reason}</p>
+            <div className="product-meta"><span>库存 {product.stock}</span><strong>{format(product.cost)} 积分</strong></div>
+            <button type="button" className="primary" disabled={!product.stock || unresolved || product.cost > wallet.balance}
+              onClick={() => redeem(product)}>{!product.stock ? '已售罄' : unresolved ? '兑换结果待确认' : product.cost > wallet.balance ? '积分不足' : '兑换这件好物'}</button>
+          </div></div>;
+        })}</div>
+        <p className="hint">{recommendations.notice}{recommendations.cached && ' · 已复用近期推荐'}</p>
+      </div>}
+    </section>
     {last && <section className="surface" style={{ marginBottom: 22 }} role="status">
       <h3>订单 #{last.id} 已确认</h3>
       <p>{last.product_name} · 订单扣分 <strong>{last.points} 分</strong> · 当前可用余额 <strong>{format(wallet.balance)} 分</strong></p>
@@ -104,7 +159,7 @@ export function Mall({ active }: { active: boolean }) {
         <div className="product-body">
           <span className="tag">{product.merchant_name || '商户'} · {product.category}</span>
           <div className="product-name">{product.name}</div><div className="product-desc">{product.description}</div>
-          <div className="product-meta"><span>库存 {product.stock}</span><span>{format(product.cost)} 积分</span></div>
+          <div className="product-meta"><span>库存 {product.stock}</span><strong>{format(product.cost)} 积分</strong></div>
           <div className="product-bottom"><button type="button" className="primary" disabled={!product.stock || unresolved || missing > 0}
             onClick={() => redeem(product)}>{!product.stock ? '已售罄' : unresolved ? '兑换结果待确认' : missing > 0
               ? '还差 ' + format(missing) + ' 积分' : '兑换 · ' + format(product.cost) + ' 积分'}</button></div>

@@ -28,6 +28,46 @@ def trip(c,h,trip_id='trip-00001',mode='bus',distance='10'):
 def api(c,verb,url,h,body=None):
     return getattr(c,verb)(url,headers=h,json=body) if body is not None else getattr(c,verb)(url,headers=h)
 
+def test_merchant_application_requires_admin_approval(client):
+    application = {'username':'new_store','password':'TestMerchant@45','display_name':'绿色小铺',
+                   'contact_name':'张三','contact':'shop@example.test'}
+    form='/api/auth/merchant-applications'
+    queue='/api/admin/merchant-applications'
+    credentials={key:application[key] for key in ('username','password')}
+    admin=login(client,'admin')
+    resident=login(client)
+
+    assert client.post(form,json={**application,'contact':' '}).status_code==422
+    result=client.post(form,json=application)
+    assert result.status_code==201,result.text
+    application_id=result.json()['id']
+    review=f'{queue}/{application_id}'
+    assert client.post(form,json=application).status_code==409
+    assert client.post('/api/auth/login',json=credentials).status_code==403
+    assert client.post('/api/auth/login',json={**credentials,'password':'incorrect'}).status_code==401
+    assert client.get(queue).status_code==401
+    assert api(client,'get',queue,resident).status_code==403
+    assert api(client,'patch',review,resident,{'decision':'APPROVED'}).status_code==403
+    row=api(client,'get',queue,admin).json()[0]
+    assert row['id']==application_id and row['contact']==application['contact']
+    assert 'password' not in row and 'password_hash' not in row
+
+    rejected=api(client,'patch',review,admin,{'decision':'REJECTED'})
+    assert rejected.status_code==200 and rejected.json()['status']=='REJECTED'
+    assert api(client,'patch',review,admin,{'decision':'APPROVED'}).status_code==409
+    assert '未通过' in client.post('/api/auth/login',json=credentials).json()['detail']
+    reapplied=client.post(form,json=application)
+    assert reapplied.status_code==201
+    review=f"{queue}/{reapplied.json()['id']}"
+    approved=api(client,'patch',review,admin,{'decision':'APPROVED'})
+    assert approved.status_code==200 and approved.json()['status']=='APPROVED'
+    assert api(client,'patch',review,admin,{'decision':'APPROVED'}).json()==approved.json()
+    assert api(client,'get',queue,admin).json()==[]
+    account=client.post('/api/auth/login',json=credentials)
+    assert account.status_code==200 and account.json()['user']['role']=='merchant'
+    with SessionLocal() as db:
+        assert db.query(User).filter_by(username=application['username']).count()==1
+
 def test_health_docs_and_static(client):
     assert client.get('/api/health').json()['ok']
     assert client.get('/').status_code==200

@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import type { ButtonHTMLAttributes, FormEvent, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import type { ButtonHTMLAttributes, FormEvent, InputHTMLAttributes, ReactNode } from 'react';
 import { errorMessage } from './api';
 import type { Api, Role, User } from './api';
 
@@ -43,7 +43,7 @@ export const time = (date: string) => new Date(date).toLocaleString('zh-CN', {
 export const field = (data: FormData, name: string) => String(data.get(name) ?? '');
 
 export function useResource<T>(load: () => Promise<T>, enabled = true) {
-  const { visit } = useWorkspace();
+  const visit = useContext(WorkspaceContext)?.visit ?? 0;
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ load: typeof load; revision: number; visit: number; data?: T; error?: string }>();
   useEffect(() => {
@@ -57,11 +57,12 @@ export function useResource<T>(load: () => Promise<T>, enabled = true) {
   }, [load, revision, visit, enabled]);
   const matches = result?.load === load;
   const loaded = matches && result.revision === revision && result.visit === visit;
+  const reload = useCallback(() => setRevision(value => value + 1), []);
   return {
     data: matches ? result.data : undefined,
     error: loaded ? result.error : undefined,
     loading: enabled && !loaded,
-    reload: () => setRevision(value => value + 1),
+    reload,
   };
 }
 
@@ -74,10 +75,12 @@ export function PageHead({ tag, title, description, children }: {
   </div>;
 }
 
-export function Stat({ label, value, note, icon }: {
-  label: string; value: ReactNode; note: string; icon: string;
+export type StatTone = 'emerald' | 'blue' | 'cyan' | 'amber' | 'violet' | 'rose';
+
+export function Stat({ label, value, note, icon, tone }: {
+  label: string; value: ReactNode; note: string; icon: string; tone?: StatTone;
 }) {
-  return <div className="stat-card">
+  return <div className={tone ? 'stat-card tone-' + tone : 'stat-card'}>
     <div className="stat-top"><span className="stat-title">{label}</span><span className="stat-icon" aria-hidden="true">{icon}</span></div>
     <div className="stat-value">{value}</div><div className="stat-caption">{note}</div>
   </div>;
@@ -140,6 +143,27 @@ export function Modal({ title, onDismiss, busy, children }: {
       disabled={busy} onClick={onDismiss}>×</button></div>
     {children}
   </dialog>;
+}
+
+export function UsernameInput({ id, defaultValue, autoComplete = 'username' }: {
+  id: string; defaultValue?: string; autoComplete?: string;
+}) {
+  const hint = '使用 3–48 个字符，只能包含英文字母、数字和下划线（_）。';
+  return <>
+    <input id={id} name="username" defaultValue={defaultValue} required minLength={3} maxLength={48}
+      pattern="[a-zA-Z0-9_]+" autoComplete={autoComplete} aria-describedby={id + '-hint'} title={hint} />
+    <p className="hint username-hint" id={id + '-hint'}>{hint}</p>
+  </>;
+}
+
+export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const [visible, setVisible] = useState(false);
+  return <div className="password-input">
+    <input {...props} type={visible ? 'text' : 'password'} />
+    <button type="button" className="outline" disabled={props.disabled} onClick={() => setVisible(value => !value)}>
+      {visible ? '隐藏密码' : '显示密码'}
+    </button>
+  </div>;
 }
 
 export function FormDialog<T>({ title, submitLabel = '保存', onDismiss, save, onSaved, children }: {

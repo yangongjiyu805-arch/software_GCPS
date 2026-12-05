@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Auth } from './Auth';
-import { Admin, Accounts } from './Admin';
+import { Admin, Accounts, useMerchantApplications } from './Admin';
 import { Assistant, Support } from './Support';
 import { Dashboard, Journey, Orders, Wallet } from './Resident';
 import { Mall } from './Mall';
 import { Merchant } from './Merchant';
 import { createApi } from './api';
-import type { AuthResult, User } from './api';
+import type { AuthResult, Role, User } from './api';
 import { Loading, PageHead, WorkspaceContext, displayName, format, pageNames, rolePages, useResource, useWorkspace } from './shared';
 import type { Page } from './shared';
 import './workspace.css';
@@ -29,6 +29,7 @@ export function App() {
   const [checking, setChecking] = useState(Boolean(session.token));
   const [url, setUrl] = useState(() => new URL(location.href));
   const [visit, setVisit] = useState(0);
+  const [applicationFocus, setApplicationFocus] = useState(0);
   const [message, setMessage] = useState('');
   const toastTimer = useRef(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -49,6 +50,7 @@ export function App() {
     }
     setUrl(new URL(location.href));
     setSidebarOpen(false);
+    setApplicationFocus(0);
   }, []);
 
   const changeSession = useCallback((result: AuthResult | null, keepDestination = false) => {
@@ -68,6 +70,8 @@ export function App() {
     }
   }, [go]);
   const api = useMemo(() => createApi(session.token, session.controller.signal, () => changeSession(null, true)), [session, changeSession]);
+  const applications = useMerchantApplications(api, user?.role === 'admin');
+  const pendingApplications = applications.data?.length ?? 0;
 
   useEffect(() => {
     if (!checking) return;
@@ -84,7 +88,7 @@ export function App() {
   }, [api, checking, session, changeSession]);
 
   useEffect(() => {
-    const onPopState = () => { setUrl(new URL(location.href)); setSidebarOpen(false); };
+    const onPopState = () => { setUrl(new URL(location.href)); setSidebarOpen(false); setApplicationFocus(0); };
     window.addEventListener('popstate', onPopState);
     return () => {
       window.removeEventListener('popstate', onPopState);
@@ -123,13 +127,26 @@ export function App() {
   };
   const logout = () => changeSession(null);
   const registration = url.searchParams.get('mode') === 'register';
+  const requestedRole = url.searchParams.get('role');
+  let loginRole: Role = 'resident';
+  if (!registration) {
+    if (requestedRole === 'merchant' || requestedRole === 'admin') loginRole = requestedRole;
+    else if (requestedRole !== 'resident' && destination === '/merchant') loginRole = 'merchant';
+    else if (requestedRole !== 'resident' && (destination === '/admin' || destination === '/accounts')) loginRole = 'admin';
+  }
+  const selectLoginRole = (role: Role) => {
+    const params = new URLSearchParams({ role });
+    if (destination && destination !== '/login') params.set('next', destination);
+    go('/login?' + params);
+  };
+  const guest = !checking && !user;
   return <>
-    <div className="app-shell">
+    <div className={guest ? 'app-shell guest' : 'app-shell'}>
       <aside className={sidebarOpen ? 'sidebar open' : 'sidebar'} id="sidebar" ref={sidebar}>
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">✳</div>
+        <a className="brand" href="/">
+          <div className="brand-mark" aria-hidden="true">↗</div>
           <div><strong>青行 GreenGo</strong><small>城市绿色出行平台</small></div>
-        </div>
+        </a>
         <div className="section-label">工作空间</div>
         <nav className="side-nav" id="nav" aria-label="工作空间">{allowed?.map(item => <button key={item} type="button"
           className={item === page ? 'nav-link active' : 'nav-link'} aria-current={item === page ? 'page' : undefined}
@@ -147,11 +164,23 @@ export function App() {
                 setSidebarOpen(!sidebarOpen);
                 if (!sidebarOpen && event.detail === 0) sidebar.current?.querySelector<HTMLButtonElement>('nav button')?.focus();
               }}>☰</button>
-            <span>GreenGo</span><span className="slash">/</span><strong id="crumb-title">{page ? pageNames[page] : '登录'}</strong>
+            <a className="crumb-home" href="/">GreenGo</a><span className="slash">/</span><strong id="crumb-title">{page ? pageNames[page] : '登录'}</strong>
           </div>
           <div className="top-right">
             <span className="date" id="today">{today}</span>
             {user && <>
+              {user.role === 'admin' && <button className="notification-button" type="button"
+                aria-label={pendingApplications ? '商户申请，' + pendingApplications + ' 条待审核' : '查看商户申请'}
+                onClick={() => {
+                  if (page !== 'admin') go('/admin');
+                  applications.reload();
+                  setApplicationFocus(value => value + 1);
+                }}>
+                <span className="notification-bell" aria-hidden="true" />
+                {pendingApplications > 0 && <span className="notification-count" aria-hidden="true">
+                  {pendingApplications > 99 ? '99+' : pendingApplications}
+                </span>}
+              </button>}
               <button id="profile-trigger" className="profile-trigger" type="button" aria-label="打开个人信息" onClick={() => navigate('profile')}>
                 <span className="avatar" aria-hidden="true"><span className="person-icon"></span></span>
                 <span className="top-name" id="top-name">{displayName(user)}</span><span className="profile-caret" aria-hidden="true">⌄</span>
@@ -162,8 +191,11 @@ export function App() {
         </header>
         <div className="content">
           {checking ? <Loading /> : user && page
-            ? <WorkspaceContext.Provider value={{ api, user, navigate, logout, notify, visit }}><Workspace page={page} /></WorkspaceContext.Provider>
-            : <Auth key={String(registration)} registration={registration} api={api} onSession={changeSession} notify={notify} />}
+            ? <WorkspaceContext.Provider value={{ api, user, navigate, logout, notify, visit }}>
+              <Workspace page={page} applications={applications} focusApplications={applicationFocus} />
+            </WorkspaceContext.Provider>
+            : <Auth key={loginRole + registration} role={loginRole} registration={registration} onRoleChange={selectLoginRole}
+                api={api} onSession={changeSession} notify={notify} />}
           <footer className="footer">GREEN GO © 2026 · 减排量按平台规则估算，结果不用于官方碳核证。</footer>
         </div>
       </main>
@@ -172,7 +204,9 @@ export function App() {
   </>;
 }
 
-function Workspace({ page }: { page: Page }) {
+function Workspace({ page, applications, focusApplications }: {
+  page: Page; applications: ReturnType<typeof useMerchantApplications>; focusApplications: number;
+}) {
   return <div className="page" id={page}>
     {page === 'dashboard' && <Dashboard />}
     <Journey active={page === 'journey'} />
@@ -180,7 +214,7 @@ function Workspace({ page }: { page: Page }) {
     {page === 'wallet' && <Wallet />}
     {page === 'orders' && <Orders />}
     {page === 'merchant' && <Merchant />}
-    {page === 'admin' && <Admin />}
+    {page === 'admin' && <Admin applications={applications} focusApplications={focusApplications} />}
     {page === 'accounts' && <Accounts />}
     <Support active={page === 'support'} />
     <Assistant active={page === 'assistant'} />

@@ -15,13 +15,13 @@ from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import case, select, func, update
+from sqlalchemy import JSON, case, select, func, type_coerce, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from .db import get_db,SessionLocal,ensure_runtime_schema
-from .models import (User, EmailCode, Trip, Product, MerchantCategory, InventoryMovement, PointTransaction, Redemption, Settlement,
+from .models import (User, EmailCode, Trip, TripEvidence, Product, MerchantCategory, MerchantApplication, InventoryMovement, PointTransaction, Redemption, Settlement,
                      OutboxEvent, EmissionRule, SupportTicket, SupportMessage, utcnow)
-from .assistant_service import configuration, personal_stats, personal_stats_topics, query_model
+from .assistant_service import configuration, personal_stats, personal_stats_topics, query_model, recommend_products, draft_ticket_reply
 from .security import create_token, decode_token, hash_password,verify_password
 from .email_service import (CODE_COOLDOWN_SECONDS, CODE_MAX_ATTEMPTS, CODE_TTL_SECONDS,
                             code_digest, generate_code, normalize_email, send_email_code)
@@ -63,6 +63,11 @@ class MerchantCreateIn(BaseModel):
     username: Username
     display_name: StoreName
     password: Password
+class MerchantApplicationIn(MerchantCreateIn):
+    contact_name: Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=80)]
+    contact: Annotated[str,StringConstraints(strip_whitespace=True,min_length=3,max_length=120)]
+class MerchantReviewIn(BaseModel):
+    decision: Literal['APPROVED','REJECTED']
 class AccountUpdateIn(BaseModel):
     username: Username|None=None
     display_name: StoreName|None=None
@@ -74,6 +79,9 @@ class CategoryIn(BaseModel):
 class TripIn(BaseModel):
     client_trip_id: str=Field(min_length=6,max_length=72,pattern=r'^[a-zA-Z0-9_-]+$')
     mode: str
+    custom_mode_name: Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=40)]|None=None
+    origin: Annotated[str,StringConstraints(strip_whitespace=True,max_length=120)]|None=None
+    destination: Annotated[str,StringConstraints(strip_whitespace=True,max_length=120)]|None=None
     distance_km: Decimal
     source: Literal['manual','simulated','imported','partner']='simulated'
     evidence_reference: str|None=Field(default=None,max_length=120)
@@ -203,6 +211,14 @@ def health():return {'ok':True,'service':'green-commute','version':app.version}
 @app.post('/api/auth/login')
 def login(payload:LoginIn,db:Session=Depends(get_db)):
     u=db.scalar(select(User).where(User.username==payload.username))
+    if not u:
+        application=db.scalar(select(MerchantApplication).where(MerchantApplication.username==payload.username)
+                              .order_by(MerchantApplication.id.desc()).limit(1))
+        if application and application.password_hash and verify_password(payload.password,application.password_hash):
+            if application.status=='PENDING':
+                raise HTTPException(status_code=403,detail='商户申请正在审核，请等待管理员处理')
+            if application.status=='REJECTED':
+                raise HTTPException(status_code=403,detail='商户申请未通过，可重新提交申请')
     if not u or not u.enabled or not verify_password(payload.password,u.password_hash):
         raise HTTPException(status_code=401,detail='用户名或密码错误')
     return {'access_token':create_token(u.id,u.session_version),'token_type':'bearer','user':serial_user(u)}
@@ -213,6 +229,17 @@ def commit_unique(db:Session,message:str):
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409,detail=message) from exc
+
+@app.post('/api/auth/merchant-applications',status_code=201)
+def apply_for_merchant(payload:MerchantApplicationIn,db:Session=Depends(get_db)):
+    if db.scalar(select(User.id).where(User.username==payload.username)) is not None:
+        raise HTTPException(status_code=409,detail='用户名已存在')
+    application=MerchantApplication(
+        username=payload.username,pending_username=payload.username,display_name=payload.display_name,
+        contact_name=payload.contact_name,contact=payload.contact,password_hash=hash_password(payload.password))
+    db.add(application)
+    commit_unique(db,'该用户名已有待审核的商户申请')
+    return {'id':application.id,'status':application.status}
 
 @app.post('/api/auth/register',status_code=201)
 def register(payload:RegisterIn,db:Session=Depends(get_db)):
@@ -326,7 +353,8 @@ def carbon_calculate(mode: str, distance_km: Decimal, db:Session=Depends(get_db)
 @app.post('/api/trips')
 def add_trip(payload:TripIn,u:User=Depends(require_role('resident')),db:Session=Depends(get_db)):
     trip=submit_trip(db,u.id,payload.client_trip_id,payload.mode,payload.distance_km,
-                     payload.source,payload.evidence_reference)
+                     payload.source,payload.evidence_reference,custom_mode_name=payload.custom_mode_name,
+                     origin=payload.origin,destination=payload.destination)
     process_pending(db,limit=1,kind='TripSubmitted',ref_id=trip.id)
     db.refresh(trip)
     db.refresh(u)
@@ -336,6 +364,42 @@ def add_trip(payload:TripIn,u:User=Depends(require_role('resident')),db:Session=
 def my_trips(u:User=Depends(require_role('resident')),db:Session=Depends(get_db)):
     rows=db.scalars(select(Trip).where(Trip.user_id==u.id).order_by(Trip.id.desc()).limit(100)).all()
     return [serial_trip(x) for x in rows]
+
+@app.get('/api/trips/history')
+def trip_history(page:int=Query(default=1,ge=1),page_size:int=Query(default=10,ge=1,le=50),
+                 mode:Literal['all','bus','metro','bike','walk']='all',
+                 status:Literal['all','AWARDED','PENDING']='all',
+                 search:str=Query(default='',max_length=72),start_date:date|None=None,end_date:date|None=None,
+                 zone:str=Query(default='UTC',alias='timezone',max_length=80),
+                 u:User=Depends(require_role('resident')),db:Session=Depends(get_db)):
+    q=select(Trip).where(Trip.user_id==u.id)
+    if mode!='all':q=q.where(Trip.mode==mode)
+    if status!='all':q=q.where(Trip.status==status)
+    if start_date and end_date and start_date>end_date:
+        raise HTTPException(status_code=422,detail='开始日期不能晚于结束日期')
+    try:
+        local_zone=ZoneInfo(zone)
+        if start_date:
+            start=datetime.combine(start_date,time.min,local_zone).astimezone(timezone.utc)
+            q=q.where(Trip.created_at>=start.replace(tzinfo=None))
+        if end_date:
+            end=datetime.combine(end_date+timedelta(days=1),time.min,local_zone).astimezone(timezone.utc)
+            q=q.where(Trip.created_at<end.replace(tzinfo=None))
+    except (ZoneInfoNotFoundError,ValueError,OverflowError) as exc:
+        raise HTTPException(status_code=422,detail='日期或时区无效') from exc
+    if search.strip():
+        # Match the same first evidence used by serial_trip; tolerate legacy non-JSON payloads.
+        payload=select(TripEvidence.payload).where(TripEvidence.trip_id==Trip.id).order_by(TripEvidence.id).limit(1).scalar_subquery()
+        safe_payload=type_coerce(case((func.json_valid(payload)==1,payload),else_='{}'),JSON)
+        name=safe_payload['custom_mode_name'].as_string()
+        q=q.where(Trip.client_trip_id.icontains(search.strip(),autoescape=True) |
+                  name.icontains(search.strip(),autoescape=True))
+    total=db.scalar(select(func.count()).select_from(q.subquery()))
+    pages=max(1,(total+page_size-1)//page_size)
+    page=min(page,pages)
+    rows=db.scalars(q.options(selectinload(Trip.calculation),selectinload(Trip.evidence))
+                    .order_by(Trip.created_at.desc(),Trip.id.desc()).offset((page-1)*page_size).limit(page_size)).all()
+    return {'items':[serial_trip(row) for row in rows],'total':total,'page':page,'page_size':page_size,'pages':pages}
 
 @app.get('/api/trips/{trip_id}')
 def trip_detail(trip_id:int,u:User=Depends(require_role('resident')),db:Session=Depends(get_db)):
@@ -383,6 +447,10 @@ def products(merchant_id:int|None=None,u:User=Depends(require_role('resident')),
         Product.active.is_(True),User.enabled.is_(True))
     if merchant_id is not None:q=q.where(Product.merchant_id==merchant_id)
     return [serial_product(p,name) for p,name in db.execute(q.order_by(Product.id)).all()]
+
+@app.post('/api/products/recommendations')
+async def product_recommendations(u:User=Depends(require_role('resident')),db:Session=Depends(get_db)):
+    return await recommend_products(db,u)
 
 def merchant_directory(db:Session,enabled_only:bool):
     product_count=func.count(case((Product.active.is_(True),Product.id)))
@@ -505,6 +573,39 @@ def inventory_history(product_id:int,limit:int=Query(default=100,ge=1,le=200),
 @app.get('/api/admin/merchants')
 def admin_merchants(u:User=Depends(require_role('admin')),db:Session=Depends(get_db)):
     return merchant_directory(db,enabled_only=False)
+
+@app.get('/api/admin/merchant-applications')
+def merchant_applications(u:User=Depends(require_role('admin')),db:Session=Depends(get_db)):
+    rows=db.scalars(select(MerchantApplication).where(MerchantApplication.status=='PENDING')
+                    .order_by(MerchantApplication.id)).all()
+    return [{'id':row.id,'username':row.username,'display_name':row.display_name,
+             'contact_name':row.contact_name,'contact':row.contact,'created_at':row.created_at.isoformat()+'Z'}
+            for row in rows]
+
+@app.patch('/api/admin/merchant-applications/{application_id}')
+def review_merchant(application_id:int,payload:MerchantReviewIn,
+                    u:User=Depends(require_role('admin')),db:Session=Depends(get_db)):
+    application=db.get(MerchantApplication,application_id)
+    if application is None:
+        raise HTTPException(status_code=404,detail='商户申请不存在')
+    if application.status==payload.decision:
+        return {'id':application.id,'status':application.status}
+    password_hash=application.password_hash
+    changes={'status':payload.decision,'pending_username':None,'reviewed_at':utcnow(),'reviewed_by':u.id}
+    if payload.decision=='APPROVED':
+        changes['password_hash']=None
+    updated=db.execute(update(MerchantApplication).where(
+        MerchantApplication.id==application_id,MerchantApplication.status=='PENDING').values(**changes))
+    if updated.rowcount!=1:
+        db.rollback()
+        if db.get(MerchantApplication,application_id).status==payload.decision:
+            return {'id':application_id,'status':payload.decision}
+        raise HTTPException(status_code=409,detail='该申请已审核')
+    if payload.decision=='APPROVED':
+        db.add(User(username=application.username,display_name=application.display_name,
+                    password_hash=password_hash,role='merchant'))
+    commit_unique(db,'用户名已被使用，无法通过该申请')
+    return {'id':application_id,'status':payload.decision}
 
 @app.post('/api/admin/merchants',status_code=201)
 def add_merchant(payload:MerchantCreateIn,u:User=Depends(require_role('admin')),db:Session=Depends(get_db)):
@@ -670,6 +771,10 @@ def support_reply(ticket_id:int,payload:TicketMessageIn,u:User=Depends(current_u
     db.add(SupportMessage(ticket_id=t.id,sender_id=u.id,content=payload.content.strip()))
     db.commit()
     return {'ok':True,'status':t.status}
+
+@app.post('/api/support/tickets/{ticket_id}/ai-draft')
+async def support_ai_draft(ticket_id:int,u:User=Depends(require_role('admin')),db:Session=Depends(get_db)):
+    return await draft_ticket_reply(db,_get_ticket(db,ticket_id,u))
 
 @app.patch('/api/support/tickets/{ticket_id}/status')
 def set_support_status(ticket_id:int,payload:TicketStatusIn,u:User=Depends(require_role('admin')),db:Session=Depends(get_db)):

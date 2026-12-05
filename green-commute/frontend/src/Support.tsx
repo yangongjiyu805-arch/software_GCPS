@@ -7,6 +7,15 @@ const ticketLabels = { OPEN: '待处理', IN_PROGRESS: '处理中', RESOLVED: '�
 type TicketStatus = keyof typeof ticketLabels;
 type Ticket = { id: number; customer_name: string; category: string; subject: string; status: TicketStatus; created_at: string; updated_at: string };
 type TicketDetail = { ticket: Ticket; messages: { id: number; sender_id: number; sender_name: string; content: string; created_at: string }[] };
+type TicketDraft = {
+  summary: string;
+  findings: { text: string; evidence_ids: string[] }[];
+  reply: string;
+  facts: { id: string; text: string }[];
+  scope: string;
+  checked_at: string;
+  cached: boolean;
+};
 const categories = ['积分问题', '行程问题', '兑换订单', '账号帮助', '其他'];
 
 export function Support({ active }: { active: boolean }) {
@@ -101,9 +110,17 @@ export function Support({ active }: { active: boolean }) {
 function TicketThread({ data, refresh }: { data: TicketDetail; refresh: () => void }) {
   const { api, user, notify } = useWorkspace();
   const [saving, setSaving] = useState(false);
+  const [reply, setReply] = useState('');
+  const [aiResult, setAiResult] = useState<{ version: string; result: TicketDraft }>();
+  const [checking, setChecking] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const aiPending = useRef(false);
+  const replyInput = useRef<HTMLTextAreaElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const { ticket, messages } = data;
   const admin = user.role === 'admin';
+  const version = ticket.updated_at + ':' + messages.map(message => message.id).join(',');
+  const ai = aiResult?.version === version ? aiResult.result : undefined;
   useEffect(() => { if (thread.current) thread.current.scrollTop = thread.current.scrollHeight; }, [messages]);
 
   async function submit(event: FormEvent<HTMLFormElement>, statusChange: boolean) {
@@ -119,15 +136,41 @@ function TicketThread({ data, refresh }: { data: TicketDetail; refresh: () => vo
         notify('工单状态已更新');
       } else {
         await api(path + '/messages', 'POST', { content: field(values, 'content') });
-        form.reset();
+        setReply('');
         notify('回复已发送');
       }
+      setAiResult(undefined);
       refresh();
     } catch (error) {
       notify(errorMessage(error));
     } finally {
       setSaving(false);
     }
+  }
+
+  async function checkWithAI() {
+    if (aiPending.current) return;
+    aiPending.current = true;
+    setChecking(true);
+    setAiError('');
+    setAiResult(undefined);
+    try {
+      const result = await api<TicketDraft>('/support/tickets/' + ticket.id + '/ai-draft', 'POST');
+      setAiResult({ version, result });
+    } catch (error) {
+      setAiError(errorMessage(error));
+    } finally {
+      aiPending.current = false;
+      setChecking(false);
+    }
+  }
+
+  function useDraft() {
+    if (!ai || (reply.trim() && !window.confirm('用 AI 草稿替换当前回复框中的内容？'))) return;
+    setReply(ai.reply);
+    replyInput.current?.focus();
+    replyInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    notify('草稿已填入，可修改后发送');
   }
 
   return <>
@@ -142,6 +185,31 @@ function TicketThread({ data, refresh }: { data: TicketDetail; refresh: () => vo
         <div className="msg-text">{message.content}</div>
       </div>;
     })}</div>
+    {admin && <section className="ticket-ai" aria-labelledby="ticket-ai-title" aria-busy={checking}>
+      <div className="surface-title"><h3 id="ticket-ai-title">Green Go AI</h3><span className="tag">工单核查助手</span></div>
+      <p className="hint">结合工单内容、真实余额、近期行程和订单状态，分析问题并草拟回复。</p>
+      <button type="button" className="primary" disabled={checking || saving} onClick={() => void checkWithAI()}>
+        {checking ? '正在查库并草拟回复…' : 'AI 核查并草拟回复'}
+      </button>
+      <p className="hint">点击时生成；相同资料复用近期结果。草稿由管理员审阅后发送。</p>
+      {aiError && <p className="form-error" role="alert">{aiError}</p>}
+      {ai && <div aria-live="polite">
+        <h4>问题摘要</h4><p>{ai.summary}</p>
+        <h4>核查分析</h4>
+        {ai.findings.map((finding, index) => <div className="ticket-ai-finding" key={index}>
+          <p>{finding.text}</p>
+          <ul className="hint">{finding.evidence_ids.map(id => <li key={id}>查库依据：{ai.facts.find(fact => fact.id === id)?.text}</li>)}</ul>
+        </div>)}
+        <details><summary>查看本次查库范围与原始事实</summary><p className="hint">{ai.scope}</p>
+          <ul className="hint">{ai.facts.map(fact => <li key={fact.id}>{fact.text}</li>)}</ul>
+        </details>
+        <h4>建议回复草稿</h4><div className="ticket-ai-draft">{ai.reply}</div>
+        <div className="row-actions">
+          <button type="button" className="outline" disabled={checking || saving} onClick={useDraft}>填入回复框</button>
+          <span className="hint">核查于 {time(ai.checked_at)}{ai.cached && ' · 已复用近期结果'}</span>
+        </div>
+      </div>}
+    </section>}
     {admin && <form className="support-status" key={ticket.status} onSubmit={event => void submit(event, true)}>
       <label htmlFor="ticket-status">工单状态</label><select id="ticket-status" name="status" defaultValue={ticket.status}>
         {Object.entries(ticketLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
@@ -149,7 +217,8 @@ function TicketThread({ data, refresh }: { data: TicketDetail; refresh: () => vo
     </form>}
     <form className="support-reply" onSubmit={event => void submit(event, false)}>
       <label htmlFor="reply-text">{admin ? '人工客服回复' : '补充说明或继续咨询'}</label>
-      <textarea id="reply-text" name="content" maxLength={2000} rows={3} required placeholder="输入消息，发送后将保存至客服工单…" />
+      <textarea id="reply-text" name="content" maxLength={2000} rows={3} required placeholder="输入消息，发送后将保存至客服工单…"
+        ref={replyInput} value={reply} onChange={event => setReply(event.currentTarget.value)} readOnly={saving} />
       <button className="primary" type="submit" disabled={saving}>发送回复 ↗</button>
     </form>
   </>;
@@ -211,7 +280,7 @@ export function Assistant({ active }: { active: boolean }) {
   return <>
     <PageHead tag="AI GREEN MOBILITY" title="AI 绿色出行助手"
       description={personal ? '查询个人行程、积分账单和兑换订单，也可咨询平台规则。' : '咨询绿色出行、积分计算和商城规则。'}>
-      <span className="pill">{config.configured ? '大模型 · ' + config.model : '未配置大模型'}</span>
+      <span className={config.configured ? 'pill' : 'pill pill-neutral'}>{config.configured ? '大模型 · ' + config.model : '未配置大模型'}</span>
     </PageHead>
     <div className="ai-layout">
       <div className="surface">

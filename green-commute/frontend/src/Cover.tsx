@@ -10,7 +10,7 @@ export function Cover() {
           <a href="#how">使用流程</a>
         </nav>
         <div className="header-actions">
-          <a className="login" href="/login">登录</a>
+          <a className="login" href="#login-entries">登录</a>
           <a className="button" href="/login?mode=register">注册</a>
         </div>
       </div>
@@ -22,10 +22,11 @@ export function Cover() {
             <p className="category">城市绿色出行积分平台</p>
             <h1 id="cover-title">记录绿色出行<span>攒积分兑好物</span></h1>
             <p className="summary">模拟记录步行、骑行、公交和地铁行程。查看减排估算和积分明细，累积积分到商城兑换。</p>
-            <div className="hero-actions">
-              <a className="button" href="/login?mode=register">注册账号 <span aria-hidden="true">　↗</span></a>
-              <a className="button secondary" href="/login">登录系统</a>
-            </div>
+            <nav className="hero-actions" id="login-entries" aria-label="登录入口">
+              <a className="button" href="/login?role=resident">居民登录</a>
+              <a className="button secondary" href="/login?role=merchant">商户登录</a>
+              <a className="button secondary" href="/login?role=admin">管理员登录</a>
+            </nav>
           </div>
           <div className="preview">
             <img src="https://images.unsplash.com/photo-1468611840193-64665e0bd7b2?auto=format&amp;fit=crop&amp;w=1200&amp;q=82"

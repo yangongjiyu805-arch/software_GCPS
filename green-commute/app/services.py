@@ -112,10 +112,23 @@ def serial_user(user):
             'role':user.role,'balance':user.balance,'enabled':user.enabled,
             'email':user.email}
 
+def trip_text_field(t,field):
+    evidence=getattr(t,'evidence',None) or []
+    try:
+        payload=json.loads(evidence[0].payload or '{}') if evidence else {}
+    except (TypeError,ValueError):
+        return None
+    name=payload.get(field) if isinstance(payload,dict) else None
+    return name if isinstance(name,str) and name.strip() else None
+
+
 def serial_trip(t):
     calc=getattr(t,'calculation',None)
     evidence=getattr(t,'evidence',None) or []
-    return {'id':t.id,'client_trip_id':t.client_trip_id,'mode':t.mode,'mode_name':MODES[t.mode],
+    custom_name=trip_text_field(t,'custom_mode_name')
+    return {'id':t.id,'client_trip_id':t.client_trip_id,'mode':t.mode,
+            'mode_name':custom_name or MODES[t.mode],'custom_mode_name':custom_name,
+            'origin':trip_text_field(t,'origin'),'destination':trip_text_field(t,'destination'),
             'distance_km':t.distance_m/1000,'saved_kg':t.saved_g/1000,'points':t.points,
             'status':t.status,'source':evidence[0].source_type if evidence else 'legacy',
             'rule_version':calc.rule_version if calc else None,
@@ -301,7 +314,17 @@ def ledger_summary(db,user_id):
     return {'balance':user.balance,'total_earned':earned,'total_spent':spent,
             'net_change':net,'transaction_count':count,'consistent':user.balance==net}
 
-def submit_trip(db,user_id,client_trip_id,mode,distance_km,source='simulated',evidence_reference=None):
+def submit_trip(db,user_id,client_trip_id,mode,distance_km,source='simulated',evidence_reference=None,*,
+                custom_mode_name=None,origin=None,destination=None):
+    if custom_mode_name is not None:
+        if not isinstance(custom_mode_name,str) or not 1<=len(custom_mode_name.strip())<=40:
+            raise BusinessError('自定义出行方式名称应为1—40个字符',422)
+        custom_mode_name=custom_mode_name.strip()
+    for place in (origin,destination):
+        if place is not None and (not isinstance(place,str) or len(place.strip())>120):
+            raise BusinessError('起点和终点各限120个字符',422)
+    origin=(origin or '').strip() or None
+    destination=(destination or '').strip() or None
     if source not in TRIP_SOURCES:
         raise BusinessError('行程来源无效')
     rule=get_active_rule(db)
@@ -311,8 +334,11 @@ def submit_trip(db,user_id,client_trip_id,mode,distance_km,source='simulated',ev
     meters,saved,points=calculate_with_factors(mode,distance_km,rule.baseline_g_per_km,
                                                 factors[mode],rule.points_per_kg)
     existing=db.scalar(select(Trip).where(Trip.user_id==user_id,Trip.client_trip_id==client_trip_id))
+    def same_trip(row):
+        return (row.mode,row.distance_m,trip_text_field(row,'custom_mode_name'),
+                trip_text_field(row,'origin'),trip_text_field(row,'destination'))==(mode,meters,custom_mode_name,origin,destination)
     if existing:
-        if (existing.mode,existing.distance_m)!=(mode,meters):
+        if not same_trip(existing):
             raise BusinessError('行程编号已用于其他行程',409)
         return existing
     trip=Trip(user_id=user_id,client_trip_id=client_trip_id,mode=mode,distance_m=meters,saved_g=saved,points=points)
@@ -324,13 +350,15 @@ def submit_trip(db,user_id,client_trip_id,mode,distance_km,source='simulated',ev
                                distance_m=meters,saved_g=saved,points=points))
         db.add(TripEvidence(trip_id=trip.id,source_type=source,
                             external_reference=evidence_reference,
-                            payload=json.dumps({'mode':mode,'distance_km':str(distance_km)},ensure_ascii=False)))
+                            payload=json.dumps({'mode':mode,'distance_km':str(distance_km),
+                                                'custom_mode_name':custom_mode_name,
+                                                'origin':origin,'destination':destination},ensure_ascii=False)))
         db.add(OutboxEvent(kind='TripSubmitted',ref_id=trip.id))
         db.commit()
     except IntegrityError:
         db.rollback()
         existing=db.scalar(select(Trip).where(Trip.user_id==user_id,Trip.client_trip_id==client_trip_id))
-        if existing and (existing.mode,existing.distance_m)==(mode,meters): return existing
+        if existing and same_trip(existing): return existing
         raise BusinessError('行程编号冲突，请重新提交',409)
     return trip
 

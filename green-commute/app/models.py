@@ -19,6 +19,22 @@ class User(Base):
     session_version: Mapped[int]=mapped_column(Integer,default=0,server_default=text('0'))
     created_at: Mapped[datetime]=mapped_column(DateTime,default=utcnow)
 
+class MerchantApplication(Base):
+    __tablename__ = 'merchant_applications'
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(48), index=True)
+    pending_username: Mapped[str | None] = mapped_column(String(48), unique=True)
+    display_name: Mapped[str] = mapped_column(String(80))
+    contact_name: Mapped[str] = mapped_column(String(80))
+    contact: Mapped[str] = mapped_column(String(120))
+    password_hash: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(12), default='PENDING', index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey('users.id'))
+
+
 class EmailCode(Base):
     """One-time email authentication codes; only the HMAC digest is stored."""
     __tablename__='email_codes'
