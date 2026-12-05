@@ -16,7 +16,6 @@ def test_login_is_hidden_on_success_and_restored_on_logout():
     assert 'id="login-page"' in html
     assert "$('#login-page').hidden=true" in script
     assert "$('#login-page').hidden=false" in script
-    assert "await openPage(rolePages[state.user.role][0])" in script
     assert 'id="username" name="username" required' in html
     assert 'id="password" name="password" type="password" required' in html
     assert 'demo-switch' not in html and 'Demo@123456' not in html

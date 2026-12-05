@@ -691,3 +691,7 @@ STATIC=Path(__file__).resolve().parent/'static'
 app.mount('/assets',StaticFiles(directory=STATIC),name='assets')
 @app.get('/',include_in_schema=False)
 def index():return FileResponse(STATIC/'index.html')
+
+for page in ('login','dashboard','journey','mall','wallet','orders',
+             'merchant','admin','accounts','support','assistant','profile'):
+    app.add_api_route(f'/{page}',index,methods=['GET'],include_in_schema=False)

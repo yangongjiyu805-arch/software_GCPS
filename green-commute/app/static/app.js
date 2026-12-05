@@ -39,7 +39,7 @@ async function api(path,method='GET',body){
   const data=await response.json().catch(()=>null);
   if(state.session!==session)throw new DOMException('','AbortError');
   if(!response.ok){
-    if(response.status===401 && token)logout();
+    if(response.status===401 && token)logout(true);
     const detail=data?.detail;
     const error=new Error(Array.isArray(detail)?detail.map(item=>item.msg).join('；'):detail||'请求失败，请稍后重试');
     error.status=response.status;
@@ -48,7 +48,7 @@ async function api(path,method='GET',body){
   return data;
 }
 
-function logout(){
+function resetSession(){
   sessionStorage.removeItem('gg_token');
   state.controller.abort();
   Object.assign(state,{token:null,user:null,page:null,session:state.session+1,controller:new AbortController(),
@@ -69,6 +69,27 @@ function logout(){
   clearTimeout(toastTimer);
   $('#toast').textContent='';
   $('#toast').classList.remove('show');
+}
+
+function logout(keepDestination=false){
+  resetSession();
+  if(keepDestination)syncRoute();
+  else history.replaceState(null,'','/login');
+}
+
+function syncRoute(){
+  const path=location.pathname;
+  if(!state.user){
+    if(path!=='/login'){
+      const query=path==='/'?'':'?'+new URLSearchParams({next:path});
+      history.replaceState(null,'','/login'+query);
+    }
+    return;
+  }
+  const destination=path==='/login'?new URLSearchParams(location.search).get('next'):path;
+  const pages=rolePages[state.user.role];
+  const page=[...pages,'profile'].find(item=>'/'+item===destination)??pages[0];
+  return openPage(page,'replaceState');
 }
 
 function menu(){
@@ -94,8 +115,11 @@ async function refreshUser(){
   showUser();
 }
 
-async function openPage(page){
+async function openPage(page,historyMethod='pushState'){
   if(!state.user || (page!=='profile' && !rolePages[state.user.role].includes(page)))return;
+  const path='/'+page;
+  if(location.pathname!==path)history[historyMethod](null,'',path);
+  if(state.page!==page)document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
   state.page=page;
   menu();
   $('#sidebar').classList.remove('open');
@@ -484,7 +508,7 @@ render.profile=async function(){
       </section>
     </div>`;
   $('#profile-home').onclick=()=>openPage(homePage);
-  $('#profile-logout').onclick=logout;
+  $('#profile-logout').onclick=()=>logout();
 };
 
 function openFormDialog({title,fields,submitLabel='保存',save,complete,dialog=$('#form-dialog')}){
@@ -790,7 +814,7 @@ function setAuthTab(mode){
 }
 
 function startSession(result){
-  logout();
+  resetSession();
   state.token=result.access_token;
   sessionStorage.setItem('gg_token',state.token);
   state.user=result.user;
@@ -807,7 +831,7 @@ for(const [id,path] of [['login-form','/auth/login'],['register-form','/auth/reg
       const result=await api(path,'POST',Object.fromEntries(new FormData(form)));
       startSession(result);
       toast(path==='/auth/register'?'注册成功':path==='/auth/email/login'?'邮箱登录成功':'欢迎回来，'+userDisplayName());
-      await openPage(rolePages[state.user.role][0]);
+      await syncRoute();
     }catch(error){toast(error.message)}
     finally{button.disabled=false}
   };
@@ -823,7 +847,7 @@ $('#email-form').onsubmit=async event=>{
     const result=await api(path,'POST',Object.fromEntries(new FormData(form)));
     startSession(result);
     toast(mode==='register'?'邮箱注册成功':'邮箱登录成功');
-    await openPage(rolePages[state.user.role][0]);
+    await syncRoute();
   }catch(error){toast(error.message)}
   finally{button.disabled=false}
 };
@@ -848,15 +872,18 @@ $('#send-email-code').onclick=async()=>{
     },1000);
   }catch(error){button.disabled=false;toast(error.message)}
 };
-$('#logout').onclick=logout;
+$('#logout').onclick=()=>logout();
 $('#profile-trigger').onclick=()=>openPage('profile');
 $('#mobile-menu').onclick=()=>$('#sidebar').classList.toggle('open');
 $('#today').textContent=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric'}).format(new Date());
+window.addEventListener('popstate',()=>{
+  if(state.user || !state.token)syncRoute();
+});
 if(state.token){
   const session=state.session;
-  refreshUser().then(()=>openPage(rolePages[state.user.role][0])).catch(()=>{
-    if(state.session===session)logout();
+  refreshUser().then(syncRoute).catch(()=>{
+    if(state.session===session)logout(true);
   });
 }else{
-  logout();
+  logout(true);
 }
