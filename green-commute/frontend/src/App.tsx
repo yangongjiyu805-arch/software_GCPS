@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Auth } from './Auth';
-import { Admin, Accounts, useMerchantApplications } from './Admin';
+import { Accounts, Admin, AdminEvents, AdminMerchants, AdminRules, AdminSettlements, useMerchantApplications } from './Admin';
 import { Assistant, Support } from './Support';
 import { Dashboard, Journey, Orders, Wallet } from './Resident';
 import { Mall } from './Mall';
@@ -14,7 +14,8 @@ import './workspace.css';
 const icons: Record<Page, string> = {
   dashboard: '◫', journey: '↗', mall: '◇', wallet: '▤', orders: '▣',
   merchant: '◫', 'merchant-products': '◇', 'merchant-inventory': '▤', 'merchant-orders': '▣', 'merchant-settlements': '▦',
-  admin: '⚙', accounts: '◉', support: '◉', assistant: '✦', profile: '◉',
+  admin: '◫', 'admin-merchants': '◇', 'admin-settlements': '▦', 'admin-rules': '⚙', 'admin-events': '▤',
+  accounts: '◉', support: '◉', assistant: '✦', profile: '◉',
 };
 const today = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date());
 const roleLabels = { resident: '居民账号', merchant: '商户账号', admin: '管理员账号' };
@@ -133,7 +134,7 @@ export function App() {
   if (!registration) {
     if (requestedRole === 'merchant' || requestedRole === 'admin') loginRole = requestedRole;
     else if (requestedRole !== 'resident' && destination?.startsWith('/merchant')) loginRole = 'merchant';
-    else if (requestedRole !== 'resident' && (destination === '/admin' || destination === '/accounts')) loginRole = 'admin';
+    else if (requestedRole !== 'resident' && (destination?.startsWith('/admin') || destination === '/accounts')) loginRole = 'admin';
   }
   const selectLoginRole = (role: Role) => {
     const params = new URLSearchParams({ role });
@@ -173,7 +174,7 @@ export function App() {
               {user.role === 'admin' && <button className="notification-button" type="button"
                 aria-label={pendingApplications ? '商户申请，' + pendingApplications + ' 条待审核' : '查看商户申请'}
                 onClick={() => {
-                  if (page !== 'admin') go('/admin');
+                  if (page !== 'admin-merchants') go('/admin-merchants');
                   applications.reload();
                   setApplicationFocus(value => value + 1);
                 }}>
@@ -219,7 +220,11 @@ function Workspace({ page, applications, focusApplications }: {
     {page === 'merchant-inventory' && <MerchantInventory />}
     {page === 'merchant-orders' && <MerchantOrders />}
     {page === 'merchant-settlements' && <MerchantSettlements />}
-    {page === 'admin' && <Admin applications={applications} focusApplications={focusApplications} />}
+    {page === 'admin' && <Admin pendingApplications={applications.data?.length ?? 0} />}
+    {page === 'admin-merchants' && <AdminMerchants applications={applications} focusApplications={focusApplications} />}
+    {page === 'admin-settlements' && <AdminSettlements />}
+    {page === 'admin-rules' && <AdminRules />}
+    {page === 'admin-events' && <AdminEvents />}
     {page === 'accounts' && <Accounts />}
     <Support active={page === 'support'} />
     <Assistant active={page === 'assistant'} />

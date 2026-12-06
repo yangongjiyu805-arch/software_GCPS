@@ -7,14 +7,16 @@ export const pageNames = {
   dashboard: '我的概览', journey: '记录出行', mall: '积分商城', wallet: '积分账本', orders: '我的兑换',
   merchant: '商户概览', 'merchant-products': '商品管理', 'merchant-inventory': '库存管理',
   'merchant-orders': '订单核销', 'merchant-settlements': '积分结算',
-  admin: '运营管理', accounts: '账号管理', profile: '个人信息',
+  admin: '运营总览', 'admin-merchants': '商户管理', 'admin-settlements': '积分清算',
+  'admin-rules': '排放规则', 'admin-events': '事件队列',
+  accounts: '账号管理', profile: '个人信息',
   support: '客服中心', assistant: 'AI 出行助手',
 };
 export type Page = keyof typeof pageNames;
 export const rolePages: Record<Role, readonly Page[]> = {
   resident: ['dashboard', 'journey', 'mall', 'wallet', 'orders', 'support', 'assistant'],
   merchant: ['merchant', 'merchant-products', 'merchant-inventory', 'merchant-orders', 'merchant-settlements', 'support', 'assistant'],
-  admin: ['admin', 'accounts', 'support', 'assistant'],
+  admin: ['admin', 'admin-merchants', 'admin-settlements', 'admin-rules', 'admin-events', 'accounts', 'support', 'assistant'],
 };
 
 interface Workspace {

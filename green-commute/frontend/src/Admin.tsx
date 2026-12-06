@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type { Api, User } from './api';
 import { settlementLabels } from './models';
 import type { MerchantSummary, SettlementStatus, TripMode } from './models';
-import { ActionButton, Filter, FormDialog, Loading, PageHead, PasswordInput, Status, Table, UsernameInput, field, format, time, useResource, useWorkspace } from './shared';
+import { ActionButton, Filter, FormDialog, Loading, PageHead, PasswordInput, Stat, Status, Table, UsernameInput, field, format, time, useResource, useWorkspace } from './shared';
 import { ColumnBarChart, DonutChart, FunnelBars, MultiAreaChart, RatioStrip } from './Charts';
 
 type Settlement = { redemption_id: number; merchant_id: number; points: number; status: SettlementStatus };
@@ -47,14 +47,9 @@ export function useMerchantApplications(api: Api, enabled: boolean) {
 
 type ApplicationsResource = ReturnType<typeof useMerchantApplications>;
 
-export function Admin({ applications, focusApplications }: {
-  applications: ApplicationsResource; focusApplications: number;
-}) {
-  const { api, notify } = useWorkspace();
-  const [settlementFilter, setSettlementFilter] = useState<SettlementStatus | 'ALL'>('ALL');
-  const [eventFilter, setEventFilter] = useState<EventState | 'ALL'>('ALL');
+export function Admin({ pendingApplications }: { pendingApplications: number }) {
+  const { api, navigate, notify } = useWorkspace();
   const [trendMetric, setTrendMetric] = useState<'points' | 'trips'>('points');
-  const [addMerchant, setAddMerchant] = useState(false);
   const resource = useResource(useCallback(async () => {
     const [stats, analytics, settlements, merchants, events] = await Promise.all([
       api<Stats>('/admin/stats'),
@@ -67,8 +62,6 @@ export function Admin({ applications, focusApplications }: {
   }, [api]));
   if (!resource.data) return <Loading error={resource.error} />;
   const { stats, analytics, settlements, merchants, events } = resource.data;
-  const shownSettlements = settlements.filter(item => settlementFilter === 'ALL' || item.status === settlementFilter);
-  const shownEvents = events.filter(item => eventFilter === 'ALL' || eventState(item) === eventFilter);
 
   const settledCount = settlements.filter(row => row.status === 'SETTLED').length;
   const pendingSettlementCount = settlements.filter(row => row.status === 'PENDING').length;
@@ -110,7 +103,7 @@ export function Admin({ applications, focusApplications }: {
   }));
 
   return <>
-    <PageHead tag="OPERATIONS CENTER" title="运营管理中心" description="全站碳减排态势、商城供给结构、订单闭环与清算总览。">
+    <PageHead tag="OPERATIONS CENTER" title="运营总览" description="全站碳减排态势、商城供给结构、订单闭环与清算运行总览。">
       <ActionButton className="outline" disabled={resource.loading} busyText="处理中…" run={async () => {
         const { processed } = await api<{ processed: number }>('/admin/events/process', 'POST');
         notify('已处理 ' + processed + ' 个事件');
@@ -218,18 +211,145 @@ export function Admin({ applications, focusApplications }: {
         </>}
       </section>
     </div>
+
+    <div className="two-col section-gap">
+      <section className="surface">
+        <div className="surface-title"><h3>待办运营入口</h3><span className="tag">快速直达</span></div>
+        <div className="admin-row">
+          <div><strong>商户入驻审核</strong><small>当前 {pendingApplications} 条待审核申请</small></div>
+          <button type="button" className="outline" onClick={() => navigate('admin-merchants')}>前往商户管理 →</button>
+        </div>
+        <div className="admin-row">
+          <div><strong>商户积分清算</strong><small>当前 {stats.pending_settlements} 笔订单待清算</small></div>
+          <button type="button" className="outline" onClick={() => navigate('admin-settlements')}>前往积分清算 →</button>
+        </div>
+        <div className="admin-row">
+          <div><strong>异步事件监控</strong><small>待处理 {stats.pending_events} 条 · 失败 {stats.failed_events} 条</small></div>
+          <button type="button" className="outline" onClick={() => navigate('admin-events')}>前往事件队列 →</button>
+        </div>
+      </section>
+
+      <section className="surface">
+        <div className="surface-title">
+          <h3>合作商户供给概览</h3>
+          <button type="button" className="outline" onClick={() => navigate('admin-merchants')}>全部商户 →</button>
+        </div>
+        {merchants.length ? merchants.map(merchant => <div className="admin-row" key={merchant.id}>
+          <div><strong>{merchant.display_name}</strong><small>商户账号 #{merchant.id}</small></div>
+          <span className="pill">{merchant.product_count} 件在售</span>
+        </div>) : <p className="empty">暂无合作商户</p>}
+      </section>
+    </div>
+    {resource.error && <p className="form-error" role="alert">{resource.error}</p>}
+  </>;
+}
+
+export function AdminMerchants({ applications, focusApplications }: {
+  applications: ApplicationsResource; focusApplications: number;
+}) {
+  const { api, notify } = useWorkspace();
+  const [addMerchant, setAddMerchant] = useState(false);
+  const resource = useResource(useCallback(() => api<MerchantSummary[]>('/admin/merchants'), [api]));
+  const merchants = resource.data;
+  const totalProducts = merchants ? merchants.reduce((sum, item) => sum + item.product_count, 0) : 0;
+  const pendingCount = applications.data?.length ?? 0;
+
+  return <>
+    <PageHead tag="MERCHANT GOVERNANCE" title="商户管理" description="审核新商户入驻申请，维护合作商户名单并开通商户账号。">
+      <button id="new-merchant" type="button" className="primary" onClick={() => setAddMerchant(true)}>+ 新增商户</button>
+    </PageHead>
+
+    <div className="stats-3">
+      <Stat label="合作商户数" value={merchants ? format(merchants.length) : '…'} note="平台已入驻合作商户" icon="◇" tone="blue" />
+      <Stat label="在售商品总量" value={merchants ? format(totalProducts) : '…'} note="所有合作商户在售供给" icon="▣" tone="emerald" />
+      <Stat label="待审核入驻" value={format(pendingCount)} note="待管理员审批的入驻申请" icon="⚑" tone={pendingCount > 0 ? 'amber' : 'cyan'} />
+    </div>
+
     <MerchantApplications resource={applications} focusRequest={focusApplications} onApproved={resource.reload} />
+
     <section className="surface section-gap">
-      <div className="surface-title"><h3>商户结算管理</h3><span className="pill">兑换订单 {stats.redemptions} 笔</span></div>
-      <p className="sub">商户完成核销后，可标记该订单已结算积分</p>
+      <div className="surface-title">
+        <h3>已入驻合作商户</h3>
+        <span className="tag">共 {merchants ? merchants.length : 0} 家</span>
+      </div>
+      <p className="sub">查看平台全部合作商户及其当前在售商品数量。</p>
+      {!merchants ? <Loading error={resource.error} /> :
+        <Table columns={['商户编号', '店铺名称', '在售商品数', '合作状态']} empty={!merchants.length ? '暂无合作商户' : undefined}>
+          {merchants.map(merchant => <tr key={merchant.id}>
+            <td>#{merchant.id}</td>
+            <td><strong>{merchant.display_name}</strong></td>
+            <td>{format(merchant.product_count)} 件</td>
+            <td><Status>正常运营</Status></td>
+          </tr>)}
+        </Table>}
+    </section>
+
+    {addMerchant && <FormDialog title="新增商户" submitLabel="创建商户" onDismiss={() => setAddMerchant(false)}
+      save={fields => api('/admin/merchants', 'POST', Object.fromEntries(fields))}
+      onSaved={() => { notify('商户账号创建成功'); resource.reload(); }}>
+      <UsernameField /><StoreNameField /><PasswordField label="初始密码" />
+    </FormDialog>}
+  </>;
+}
+
+export function AdminSettlements() {
+  const { api, notify } = useWorkspace();
+  const [settlementFilter, setSettlementFilter] = useState<SettlementStatus | 'ALL'>('ALL');
+  const resource = useResource(useCallback(async () => {
+    const [settlements, merchants] = await Promise.all([
+      api<Settlement[]>('/admin/settlements'),
+      api<MerchantSummary[]>('/admin/merchants'),
+    ]);
+    return { settlements, merchants };
+  }, [api]));
+  if (!resource.data) return <Loading error={resource.error} />;
+  const { settlements, merchants } = resource.data;
+  const merchantNames = Object.fromEntries(merchants.map(item => [item.id, item.display_name]));
+  const shownSettlements = settlements.filter(item => settlementFilter === 'ALL' || item.status === settlementFilter);
+  const settledRows = settlements.filter(row => row.status === 'SETTLED');
+  const pendingRows = settlements.filter(row => row.status === 'PENDING');
+  const cancelledRows = settlements.filter(row => row.status === 'CANCELLED');
+  const pendingPoints = pendingRows.reduce((sum, row) => sum + row.points, 0);
+  const settledPoints = settledRows.reduce((sum, row) => sum + row.points, 0);
+
+  return <>
+    <PageHead tag="SETTLEMENT LEDGER" title="积分清算" description="商户完成核销后，统一核对并标记对应订单已完成平台积分清算。" />
+
+    <div className="stats">
+      <Stat label="清算单总数" value={format(settlements.length)} note="历史累计生成清算单" icon="▦" tone="blue" />
+      <Stat label="待清算订单" value={format(pendingRows.length)} note="待管理员确认结算" icon="◔" tone={pendingRows.length > 0 ? 'amber' : 'emerald'} />
+      <Stat label="待清算积分" value={format(pendingPoints)} note="待结算积分总额" icon="✦" tone="violet" />
+      <Stat label="已清算积分" value={format(settledPoints)} note={'已清算 ' + settledRows.length + ' 笔订单'} icon="✓" tone="emerald" />
+    </div>
+
+    <section className="surface section-gap">
+      <div className="surface-title"><h3>清算状态分布</h3><span className="tag">共 {format(settlements.length)} 笔</span></div>
+      <DonutChart
+        slices={[
+          { key: 'settled', label: '已清算', value: settledRows.length, color: '#10b981', display: settledRows.length + ' 笔' },
+          { key: 'pending', label: '待清算', value: pendingRows.length, color: '#f59e0b', display: pendingRows.length + ' 笔' },
+          { key: 'cancelled', label: '已取消', value: cancelledRows.length, color: '#94a3b8', display: cancelledRows.length + ' 笔' },
+        ]}
+        centerValue={format(settlements.length)}
+        centerLabel="清算单总数"
+        emptyText="暂无商户清算记录。"
+      />
+    </section>
+
+    <section className="surface section-gap">
+      <div className="surface-title"><h3>商户结算明细</h3><span className="pill">共 {shownSettlements.length} 笔</span></div>
       <Filter value={settlementFilter} onChange={setSettlementFilter} options={[
         { value: 'ALL', label: '全部（' + settlements.length + '）' },
         ...(Object.keys(settlementLabels) as SettlementStatus[]).map(value => ({
           value, label: settlementLabels[value] + '（' + settlements.filter(row => row.status === value).length + '）',
         })),
       ]} />
-      <Table columns={['订单', '商户用户ID', '积分额', '清算状态', '操作']} empty={!shownSettlements.length ? '暂无清算记录' : undefined}>
-        {shownSettlements.map(row => <tr key={row.redemption_id}><td>#{row.redemption_id}</td><td>{row.merchant_id}</td><td>{row.points}</td>
+      <Table columns={['订单编号', '商户', '商户用户ID', '积分额', '清算状态', '操作']} empty={!shownSettlements.length ? '暂无清算记录' : undefined}>
+        {shownSettlements.map(row => <tr key={row.redemption_id}>
+          <td>#{row.redemption_id}</td>
+          <td><strong>{merchantNames[row.merchant_id] || '商户 #' + row.merchant_id}</strong></td>
+          <td>{row.merchant_id}</td>
+          <td>{format(row.points)}</td>
           <td><Status pending={row.status === 'PENDING'}>{{ PENDING: '待清算', SETTLED: '已清算', CANCELLED: '已取消' }[row.status]}</Status></td>
           <td>{row.status === 'PENDING' ? <ActionButton className="small-action" disabled={resource.loading} busyText="处理中…" run={async () => {
             await api('/admin/settlements/' + row.redemption_id + '/settle', 'POST');
@@ -239,34 +359,137 @@ export function Admin({ applications, focusApplications }: {
         </tr>)}
       </Table>
     </section>
+  </>;
+}
+
+export function AdminRules() {
+  const { api, notify } = useWorkspace();
+  const [adding, setAdding] = useState(false);
+  const resource = useResource(useCallback(() => api<Rule[]>('/admin/rules'), [api]));
+  const rates = [
+    { mode: 'bus', label: '公交', initial: 70 }, { mode: 'metro', label: '地铁', initial: 40 },
+    { mode: 'bike', label: '骑行', initial: 0 }, { mode: 'walk', label: '步行', initial: 0 },
+  ] as const;
+  const rules = resource.data ?? [];
+  const activeRule = rules.find(rule => !rule.effective_to) ?? rules[0];
+
+  const factorBars = activeRule ? [
+    { key: 'baseline', label: '燃油基准', value: activeRule.baseline_g_per_km, sub: '对照基准', color: '#64748b' },
+    { key: 'bus', label: '公交', value: activeRule.mode_g_per_km.bus, sub: '减排 ' + Math.max(0, activeRule.baseline_g_per_km - activeRule.mode_g_per_km.bus) + ' g/km', color: '#06b6d4' },
+    { key: 'metro', label: '地铁', value: activeRule.mode_g_per_km.metro, sub: '减排 ' + Math.max(0, activeRule.baseline_g_per_km - activeRule.mode_g_per_km.metro) + ' g/km', color: '#3b82f6' },
+    { key: 'bike', label: '骑行', value: activeRule.mode_g_per_km.bike, sub: '减排 ' + Math.max(0, activeRule.baseline_g_per_km - activeRule.mode_g_per_km.bike) + ' g/km', color: '#10b981' },
+    { key: 'walk', label: '步行', value: activeRule.mode_g_per_km.walk, sub: '减排 ' + Math.max(0, activeRule.baseline_g_per_km - activeRule.mode_g_per_km.walk) + ' g/km', color: '#f59e0b' },
+  ] : [];
+
+  return <>
+    <PageHead tag="EMISSION RULES" title="排放规则管理" description="配置版本化的出行碳排放因子与积分换算规则；新规则仅影响后续行程，历史行程保留当时快照。">
+      <button type="button" className="primary" onClick={() => setAdding(true)}>+ 发布新规则</button>
+    </PageHead>
+
+    {resource.error || !resource.data ? <Loading error={resource.error} /> : <>
+      <div className="stats">
+        <Stat label="当前生效版本" value={activeRule ? activeRule.version : '—'} note={activeRule ? activeRule.name : '暂无生效规则'} icon="⚙" tone="emerald" />
+        <Stat label="基准排放" value={activeRule ? activeRule.baseline_g_per_km + ' g/km' : '—'} note="小客车对照排放标准" icon="↗" tone="blue" />
+        <Stat label="积分换算比例" value={activeRule ? activeRule.points_per_kg + ' 分/kg' : '—'} note="每减排 1 kg CO₂e 对应积分" icon="✦" tone="violet" />
+        <Stat label="规则版本总数" value={format(rules.length)} note="含当前生效与历史归档" icon="▤" tone="cyan" />
+      </div>
+
+      {activeRule && <section className="surface section-gap">
+        <div className="surface-title">
+          <h3>当前规则排放因子对比（{activeRule.version}）</h3>
+          <span className="tag">单位：g CO₂e / km</span>
+        </div>
+        <p className="sub">对比燃油小客车基准排放与各绿色出行方式排放强度，差值即为每公里减碳量。</p>
+        <ColumnBarChart data={factorBars} unit=" g/km" />
+      </section>}
+
+      <section id="admin-rules-panel" className="surface section-gap">
+        <div className="surface-title"><h3>规则版本记录</h3><span className="tag">共 {rules.length} 个版本</span></div>
+        <Table columns={['版本号', '规则名称', '基准排放', '积分换算', '出行方式因子 (g/km)', '状态']} empty={!rules.length ? '暂无排放规则' : undefined}>
+          {rules.map(rule => <tr key={rule.id}>
+            <td><strong>{rule.version}</strong></td>
+            <td>{rule.name}</td>
+            <td>{rule.baseline_g_per_km} g/km</td>
+            <td>{rule.points_per_kg} 分/kg</td>
+            <td>公交 {rule.mode_g_per_km.bus} / 地铁 {rule.mode_g_per_km.metro} / 骑行 {rule.mode_g_per_km.bike} / 步行 {rule.mode_g_per_km.walk}</td>
+            <td><Status pending={!rule.effective_to}>{rule.effective_to ? '已结束' : '当前生效'}</Status></td>
+          </tr>)}
+        </Table>
+      </section>
+    </>}
+
+    {adding && <FormDialog title="发布排放规则" submitLabel="发布规则" onDismiss={() => setAdding(false)}
+      save={fields => api('/admin/rules', 'POST', {
+        version: field(fields, 'version'), name: field(fields, 'name'),
+        baseline_g_per_km: Number(field(fields, 'baseline_g_per_km')), points_per_kg: Number(field(fields, 'points_per_kg')),
+        mode_g_per_km: Object.fromEntries(rates.map(({ mode }) => [mode, Number(field(fields, mode))])),
+      })}
+      onSaved={() => { notify('排放规则已发布'); resource.reload(); }}>
+      <label className="field">规则版本<input name="version" required maxLength={32} pattern={'[a-zA-Z0-9._\\-]+'} placeholder="例如 2026.2" /></label>
+      <label className="field">规则名称<input name="name" required minLength={2} maxLength={120} placeholder="例如 GreenGo 春季规则" /></label>
+      <label className="field">基准排放（g/km）<input name="baseline_g_per_km" type="number" min={1} max={1000} defaultValue={180} required /></label>
+      <label className="field">每公斤积分<input name="points_per_kg" type="number" min={1} max={100} defaultValue={10} required /></label>
+      {rates.map(({ mode, label, initial }) => <label className="field" key={mode}>{label}（g/km）
+        <input name={mode} type="number" min={0} max={1000} defaultValue={initial} required />
+      </label>)}
+    </FormDialog>}
+  </>;
+}
+
+export function AdminEvents() {
+  const { api, notify } = useWorkspace();
+  const [eventFilter, setEventFilter] = useState<EventState | 'ALL'>('ALL');
+  const resource = useResource(useCallback(() => api<Event[]>('/admin/events'), [api]));
+  if (!resource.data) return <Loading error={resource.error} />;
+  const events = resource.data;
+  const shownEvents = events.filter(item => eventFilter === 'ALL' || eventState(item) === eventFilter);
+  const doneEvents = events.filter(row => eventState(row) === 'DONE').length;
+  const pendingOutbox = events.filter(row => eventState(row) === 'PENDING').length;
+  const failedOutbox = events.filter(row => eventState(row) === 'FAILED').length;
+
+  return <>
+    <PageHead tag="OUTBOX QUEUE" title="事件队列" description="监控事务型 Outbox 异步事件投递状态，失败事件保留错误信息以便定位和手动重试。">
+      <ActionButton className="primary" disabled={resource.loading} busyText="处理中…" run={async () => {
+        const { processed } = await api<{ processed: number }>('/admin/events/process', 'POST');
+        notify('已处理 ' + processed + ' 个事件');
+        resource.reload();
+      }}>↻ 重试待处理事件 ({pendingOutbox + failedOutbox})</ActionButton>
+    </PageHead>
+
+    <div className="stats-3">
+      <Stat label="已完成事件" value={format(doneEvents)} note="异步任务已成功投递" icon="✓" tone="emerald" />
+      <Stat label="待处理事件" value={format(pendingOutbox)} note="等待后台 worker 消费" icon="◔" tone={pendingOutbox > 0 ? 'amber' : 'cyan'} />
+      <Stat label="失败重试事件" value={format(failedOutbox)} note="已重试但仍异常的事件" icon="!" tone={failedOutbox > 0 ? 'rose' : 'blue'} />
+    </div>
+
+    {events.length > 0 && <section className="surface section-gap">
+      <div className="surface-title"><h3>事件处理健康度</h3><span className="tag">最近 {events.length} 条</span></div>
+      <RatioStrip items={[
+        { key: 'done', label: '已完成', value: doneEvents, color: '#10b981', display: doneEvents + ' 条' },
+        { key: 'pending', label: '待处理', value: pendingOutbox, color: '#f59e0b', display: pendingOutbox + ' 条' },
+        { key: 'failed', label: '失败', value: failedOutbox, color: '#e11d48', display: failedOutbox + ' 条' },
+      ]} />
+    </section>}
+
     <section className="surface section-gap">
-      <div className="surface-title"><h3>商户账号</h3><button id="new-merchant" type="button" className="primary" onClick={() => setAddMerchant(true)}>新增商户</button></div>
-      <div>{merchants.length ? merchants.map(merchant => <div className="admin-row" key={merchant.id}><div>
-        <strong>{merchant.display_name}</strong><small>账号 #{merchant.id} · {merchant.product_count} 件在售商品</small>
-      </div></div>) : <p className="empty">暂无商户</p>}</div>
-    </section>
-    <section className="surface section-gap">
-      <div className="surface-title"><h3>事件处理记录</h3><span className="account-note">最近 {events.length} 条</span></div>
-      <p className="sub">失败事件会保留错误信息，便于重试前定位原因。</p>
+      <div className="surface-title"><h3>事件处理记录</h3><span className="account-note">共 {shownEvents.length} 条</span></div>
       <Filter value={eventFilter} onChange={setEventFilter} options={[
         { value: 'ALL', label: '全部（' + events.length + '）' },
         ...(Object.keys(eventLabels) as EventState[]).map(value => ({
           value, label: eventLabels[value] + '（' + events.filter(row => eventState(row) === value).length + '）',
         })),
       ]} />
-      <Table columns={['事件', '引用编号', '状态', '尝试次数', '错误', '创建时间']} empty={!shownEvents.length ? '暂无事件记录' : undefined}>
-        {shownEvents.map(row => <tr key={row.id}><td>{row.kind}</td><td>#{row.reference_id}</td>
+      <Table columns={['事件类型', '引用编号', '状态', '尝试次数', '错误信息', '创建时间']} empty={!shownEvents.length ? '暂无事件记录' : undefined}>
+        {shownEvents.map(row => <tr key={row.id}>
+          <td>{row.kind}</td>
+          <td>#{row.reference_id}</td>
           <td><Status pending={eventState(row) !== 'DONE'}>{eventLabels[eventState(row)]}</Status></td>
-          <td>{row.attempts}</td><td>{row.error || '—'}</td><td>{time(row.created_at)}</td></tr>)}
+          <td>{row.attempts}</td>
+          <td>{row.error || '—'}</td>
+          <td>{time(row.created_at)}</td>
+        </tr>)}
       </Table>
     </section>
-    <Rules />
-    {resource.error && <p className="form-error" role="alert">{resource.error}</p>}
-    {addMerchant && <FormDialog title="新增商户" submitLabel="创建商户" onDismiss={() => setAddMerchant(false)}
-      save={fields => api('/admin/merchants', 'POST', Object.fromEntries(fields))}
-      onSaved={() => { notify('商户账号创建成功'); resource.reload(); }}>
-      <UsernameField /><StoreNameField /><PasswordField label="初始密码" />
-    </FormDialog>}
   </>;
 }
 
@@ -311,40 +534,6 @@ function MerchantApplications({ resource, focusRequest, onApproved }: {
           </div></td>
         </tr>)}
       </Table>}
-  </section>;
-}
-
-function Rules() {
-  const { api, notify } = useWorkspace();
-  const [adding, setAdding] = useState(false);
-  const resource = useResource(useCallback(() => api<Rule[]>('/admin/rules'), [api]));
-  const rates = [
-    { mode: 'bus', label: '公交', initial: 70 }, { mode: 'metro', label: '地铁', initial: 40 },
-    { mode: 'bike', label: '骑行', initial: 0 }, { mode: 'walk', label: '步行', initial: 0 },
-  ] as const;
-  return <section id="admin-rules-panel" className="surface section-gap">
-    <div className="surface-title"><h3>排放规则管理</h3><button type="button" className="primary" onClick={() => setAdding(true)}>发布新规则</button></div>
-    <p className="sub">新规则只影响后续行程，历史行程保留当时的规则快照。</p>
-    {resource.error || !resource.data ? <Loading error={resource.error} /> : resource.data.length ? resource.data.map(rule => <div className="admin-row" key={rule.id}>
-      <div><strong>{rule.version} · {rule.name}</strong>
-        <small>基准 {rule.baseline_g_per_km} g/km · 每公斤 {rule.points_per_kg} 积分 · 公交 {rule.mode_g_per_km.bus} / 地铁 {rule.mode_g_per_km.metro} / 骑行 {rule.mode_g_per_km.bike} / 步行 {rule.mode_g_per_km.walk} g/km</small></div>
-      <Status pending={!rule.effective_to}>{rule.effective_to ? '已结束' : '当前生效'}</Status>
-    </div>) : <p className="empty">暂无排放规则</p>}
-    {adding && <FormDialog title="发布排放规则" submitLabel="发布规则" onDismiss={() => setAdding(false)}
-      save={fields => api('/admin/rules', 'POST', {
-        version: field(fields, 'version'), name: field(fields, 'name'),
-        baseline_g_per_km: Number(field(fields, 'baseline_g_per_km')), points_per_kg: Number(field(fields, 'points_per_kg')),
-        mode_g_per_km: Object.fromEntries(rates.map(({ mode }) => [mode, Number(field(fields, mode))])),
-      })}
-      onSaved={() => { notify('排放规则已发布'); resource.reload(); }}>
-      <label className="field">规则版本<input name="version" required maxLength={32} pattern={'[a-zA-Z0-9._\\-]+'} placeholder="例如 2026.2" /></label>
-      <label className="field">规则名称<input name="name" required minLength={2} maxLength={120} placeholder="例如 GreenGo 春季规则" /></label>
-      <label className="field">基准排放（g/km）<input name="baseline_g_per_km" type="number" min={1} max={1000} defaultValue={180} required /></label>
-      <label className="field">每公斤积分<input name="points_per_kg" type="number" min={1} max={100} defaultValue={10} required /></label>
-      {rates.map(({ mode, label, initial }) => <label className="field" key={mode}>{label}（g/km）
-        <input name={mode} type="number" min={0} max={1000} defaultValue={initial} required />
-      </label>)}
-    </FormDialog>}
   </section>;
 }
 
