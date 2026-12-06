@@ -872,5 +872,6 @@ def index():
 
 app.add_api_route('/',index,methods=['GET'],include_in_schema=False)
 for page in ('login','dashboard','journey','mall','wallet','orders',
-             'merchant','admin','accounts','support','assistant','profile'):
+             'merchant','merchant-products','merchant-inventory','merchant-orders','merchant-settlements',
+             'admin','accounts','support','assistant','profile'):
     app.add_api_route(f'/{page}',index,methods=['GET'],include_in_schema=False)

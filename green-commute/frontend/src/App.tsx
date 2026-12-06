@@ -4,7 +4,7 @@ import { Admin, Accounts, useMerchantApplications } from './Admin';
 import { Assistant, Support } from './Support';
 import { Dashboard, Journey, Orders, Wallet } from './Resident';
 import { Mall } from './Mall';
-import { Merchant } from './Merchant';
+import { Merchant, MerchantInventory, MerchantOrders, MerchantProducts, MerchantSettlements } from './Merchant';
 import { createApi } from './api';
 import type { AuthResult, Role, User } from './api';
 import { Loading, PageHead, WorkspaceContext, displayName, format, pageNames, rolePages, useResource, useWorkspace } from './shared';
@@ -12,7 +12,8 @@ import type { Page } from './shared';
 import './workspace.css';
 
 const icons: Record<Page, string> = {
-  dashboard: '◫', journey: '↗', mall: '◇', wallet: '▤', orders: '▣', merchant: '▦',
+  dashboard: '◫', journey: '↗', mall: '◇', wallet: '▤', orders: '▣',
+  merchant: '◫', 'merchant-products': '◇', 'merchant-inventory': '▤', 'merchant-orders': '▣', 'merchant-settlements': '▦',
   admin: '⚙', accounts: '◉', support: '◉', assistant: '✦', profile: '◉',
 };
 const today = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date());
@@ -131,7 +132,7 @@ export function App() {
   let loginRole: Role = 'resident';
   if (!registration) {
     if (requestedRole === 'merchant' || requestedRole === 'admin') loginRole = requestedRole;
-    else if (requestedRole !== 'resident' && destination === '/merchant') loginRole = 'merchant';
+    else if (requestedRole !== 'resident' && destination?.startsWith('/merchant')) loginRole = 'merchant';
     else if (requestedRole !== 'resident' && (destination === '/admin' || destination === '/accounts')) loginRole = 'admin';
   }
   const selectLoginRole = (role: Role) => {
@@ -214,6 +215,10 @@ function Workspace({ page, applications, focusApplications }: {
     {page === 'wallet' && <Wallet />}
     {page === 'orders' && <Orders />}
     {page === 'merchant' && <Merchant />}
+    {page === 'merchant-products' && <MerchantProducts />}
+    {page === 'merchant-inventory' && <MerchantInventory />}
+    {page === 'merchant-orders' && <MerchantOrders />}
+    {page === 'merchant-settlements' && <MerchantSettlements />}
     {page === 'admin' && <Admin applications={applications} focusApplications={focusApplications} />}
     {page === 'accounts' && <Accounts />}
     <Support active={page === 'support'} />
