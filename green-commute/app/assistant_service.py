@@ -167,7 +167,7 @@ async def query_model(message: str, history: list[dict], *, system=MODEL_CONTEXT
         raise HTTPException(status_code=504, detail='大模型响应超时，请稍后重试。')
     except httpx.RequestError:
         raise HTTPException(status_code=502, detail='无法连接大模型服务，请检查 AI_BASE_URL 和网络。')
-    except (KeyError, IndexError, TypeError, ValueError):
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError):
         raise HTTPException(status_code=502, detail='模型服务返回了无法解析的回复。')
 
 
