@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 116" width="1200" height="116" fill="none">
+  <defs>
+    <linearGradient id="fbg" x1="0" y1="0" x2="1200" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#060D1A"/>
+      <stop offset="50%" stop-color="#0B192C"/>
+      <stop offset="100%" stop-color="#06211E"/>
+    </linearGradient>
+    <linearGradient id="fbar" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.2"/>
+      <stop offset="50%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.2"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="116" fill="url(#fbg)" stroke="#1E293B"/>
+  <rect x="0" y="0" width="1200" height="2" fill="url(#fbar)"/>
+  <g transform="translate(500, 24)">
+    <rect x="0" y="2" width="24" height="24" fill="#059669"/>
+    <path d="M7 19 L17 9 M10 9 H17 V16" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="square"/>
+    <text x="34" y="21" fill="#F8FAFC" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="20" font-weight="800" letter-spacing="1">青行 GreenGo</text>
+  </g>
+  <text x="600" y="74" text-anchor="middle" fill="#94A3B8" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13">每一次绿色出行都值得被看见 · Urban Green Mobility &amp; Carbon Neutrality Points Platform</text>
+  <text x="600" y="98" text-anchor="middle" fill="#475569" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" letter-spacing="1.5">PYTHON · FASTAPI · REACT 19 · TYPESCRIPT · SQLALCHEMY · DOCKER · OPENAI-COMPATIBLE AI</text>
+</svg>

@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 432" width="1200" height="432" fill="none">
+  <defs>
+    <linearGradient id="archBg" x1="0" y1="0" x2="1200" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#060E1C"/>
+      <stop offset="100%" stop-color="#081726"/>
+    </linearGradient>
+    <pattern id="archGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#94A3B8" stroke-opacity="0.055" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="432" fill="url(#archBg)" stroke="#1E293B"/>
+  <rect width="1200" height="432" fill="url(#archGrid)"/>
+  <rect width="1200" height="3" fill="#0EA5E9"/>
+
+  <!-- Header -->
+  <text x="28" y="32" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="2">SYSTEM ARCHITECTURE BLUEPRINT // MODULAR MONOLITH + TRANSACTIONAL OUTBOX</text>
+
+  <!-- TIER 1: CLIENT LAYER -->
+  <g transform="translate(28, 56)">
+    <rect width="224" height="342" fill="#0B1628" stroke="#38BDF8" stroke-opacity="0.45"/>
+    <rect width="224" height="3" fill="#38BDF8"/>
+    <text x="16" y="26" fill="#7DD3FC" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">01 / CLIENT LAYER</text>
+    <text x="16" y="48" fill="#F8FAFC" font-family="system-ui, -apple-system, 'PingFang SC', sans-serif" font-size="16" font-weight="700">同源 SPA 前端</text>
+    <text x="16" y="68" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">React 19 · TS · Vite 8</text>
+
+    <rect x="16" y="88" width="192" height="58" fill="#0E2036" stroke="#10B981" stroke-opacity="0.5"/>
+    <text x="28" y="111" fill="#6EE7B7" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">居民工作台 (7 模块)</text>
+    <text x="28" y="131" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="11">出行 · 账本 · 商城 · AI</text>
+
+    <rect x="16" y="158" width="192" height="58" fill="#0E2036" stroke="#F59E0B" stroke-opacity="0.5"/>
+    <text x="28" y="181" fill="#FCD34D" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">商户工作台 (6 模块)</text>
+    <text x="28" y="201" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="11">商品 · 库存 · 核销 · 结算</text>
+
+    <rect x="16" y="228" width="192" height="58" fill="#0E2036" stroke="#38BDF8" stroke-opacity="0.5"/>
+    <text x="28" y="251" fill="#7DD3FC" font-family="system-ui, sans-serif" font-size="12.5" font-weight="700">管理员驾驶舱 (7 模块)</text>
+    <text x="28" y="271" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="11">总览 · 清算 · 规则 · 工单</text>
+
+    <text x="16" y="320" fill="#64748B" font-family="ui-monospace, monospace" font-size="10.5">Pure SVG Charts · Zero CDN</text>
+  </g>
+
+  <!-- Animated Flow: Client -> Ingress -->
+  <line x1="252" y1="227" x2="294" y2="227" stroke="#38BDF8" stroke-width="2" stroke-dasharray="6 4">
+    <animate attributeName="stroke-dashoffset" from="20" to="0" dur="1.6s" repeatCount="indefinite"/>
+  </line>
+  <path d="M290 222 L298 227 L290 232" stroke="#38BDF8" stroke-width="2"/>
+
+  <!-- TIER 2: HTTPS REVERSE PROXY -->
+  <g transform="translate(300, 124)">
+    <rect width="144" height="206" fill="#0B1E24" stroke="#10B981" stroke-opacity="0.55"/>
+    <rect width="144" height="3" fill="#10B981"/>
+    <text x="14" y="26" fill="#34D399" font-family="ui-monospace, monospace" font-size="10" font-weight="700">02 / INGRESS</text>
+    <text x="14" y="50" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="15" font-weight="700">HTTPS 网关</text>
+    <text x="14" y="74" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="11.5">反向代理 TLS 终结</text>
+    <rect x="14" y="92" width="116" height="36" fill="#062B24" stroke="#10B981" stroke-opacity="0.4"/>
+    <text x="72" y="108" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, monospace" font-size="10.5">:443 HTTPS</text>
+    <text x="72" y="122" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="9.5">→ 127.0.0.1:8000</text>
+    <text x="14" y="156" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="11">• 隐藏后端明文端口</text>
+    <text x="14" y="176" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="11">• 透传客户端来源头</text>
+  </g>
+
+  <!-- Animated Flow: Ingress -> Docker Unit -->
+  <line x1="444" y1="227" x2="486" y2="227" stroke="#10B981" stroke-width="2" stroke-dasharray="6 4">
+    <animate attributeName="stroke-dashoffset" from="20" to="0" dur="1.6s" repeatCount="indefinite"/>
+  </line>
+  <path d="M482 222 L490 227 L482 232" stroke="#10B981" stroke-width="2"/>
+
+  <!-- TIER 3: DOCKER COMPOSE APPLICATION UNIT -->
+  <g transform="translate(492, 56)">
+    <rect width="388" height="342" fill="#0A1424" stroke="#2DD4BF" stroke-opacity="0.45" stroke-dasharray="6 3"/>
+    <text x="16" y="24" fill="#5EEAD4" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">03 / DOCKER COMPOSE RUNTIME (ECS)</text>
+
+    <!-- Web Container -->
+    <g transform="translate(16, 40)">
+      <rect width="356" height="178" fill="#0D1C31" stroke="#10B981" stroke-opacity="0.65"/>
+      <rect width="356" height="3" fill="#10B981"/>
+      <text x="14" y="24" fill="#6EE7B7" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">greengo-web-1  (FastAPI + Uvicorn)</text>
+      <rect x="278" y="10" width="66" height="18" fill="#063326" stroke="#10B981" stroke-opacity="0.5"/>
+      <text x="311" y="22" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, monospace" font-size="9.5">HEALTHY</text>
+
+      <!-- Internal Modules Grid -->
+      <rect x="14" y="38" width="160" height="36" fill="#091323" stroke="#1E3A5F"/>
+      <text x="94" y="60" text-anchor="middle" fill="#E2E8F0" font-family="system-ui, sans-serif" font-size="11.5">认证 · RBAC · 邮箱 OTP</text>
+
+      <rect x="182" y="38" width="160" height="36" fill="#091323" stroke="#1E3A5F"/>
+      <text x="262" y="60" text-anchor="middle" fill="#E2E8F0" font-family="system-ui, sans-serif" font-size="11.5">行程核算 · 规则快照</text>
+
+      <rect x="14" y="84" width="160" height="36" fill="#091323" stroke="#1E3A5F"/>
+      <text x="94" y="106" text-anchor="middle" fill="#E2E8F0" font-family="system-ui, sans-serif" font-size="11.5">整数账本 · 商城 · 核销</text>
+
+      <rect x="182" y="84" width="160" height="36" fill="#181538" stroke="#A78BFA" stroke-opacity="0.6"/>
+      <text x="262" y="106" text-anchor="middle" fill="#DDD6FE" font-family="system-ui, sans-serif" font-size="11.5">AI 适配与证据链校验</text>
+
+      <rect x="14" y="130" width="328" height="34" fill="#081A1E" stroke="#2DD4BF" stroke-opacity="0.4"/>
+      <text x="178" y="151" text-anchor="middle" fill="#99F6E4" font-family="ui-monospace, monospace" font-size="10.5">Static SPA dist/ · /api/health (15s) · SQLAlchemy ORM</text>
+    </g>
+
+    <!-- Worker Container -->
+    <g transform="translate(16, 236)">
+      <rect width="356" height="90" fill="#13192D" stroke="#F59E0B" stroke-opacity="0.6"/>
+      <rect width="356" height="3" fill="#F59E0B"/>
+      <text x="14" y="24" fill="#FCD34D" font-family="ui-monospace, monospace" font-size="11.5" font-weight="700">greengo-worker-1  (Outbox Consumer)</text>
+      <text x="14" y="48" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="12">独立后台进程消费事务型 Outbox 事件</text>
+      <text x="14" y="70" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="10.5">depends_on: service_healthy · retry &amp; error trace</text>
+    </g>
+  </g>
+
+  <!-- Animated Flows: Docker -> Storage & External LLM -->
+  <line x1="880" y1="168" x2="928" y2="168" stroke="#38BDF8" stroke-width="2" stroke-dasharray="6 4">
+    <animate attributeName="stroke-dashoffset" from="20" to="0" dur="1.8s" repeatCount="indefinite"/>
+  </line>
+  <path d="M924 163 L932 168 L924 173" stroke="#38BDF8" stroke-width="2"/>
+
+  <line x1="880" y1="296" x2="928" y2="296" stroke="#A78BFA" stroke-width="2" stroke-dasharray="6 4">
+    <animate attributeName="stroke-dashoffset" from="20" to="0" dur="2.0s" repeatCount="indefinite"/>
+  </line>
+  <path d="M924 291 L932 296 L924 301" stroke="#A78BFA" stroke-width="2"/>
+
+  <!-- TIER 4: PERSISTENCE & EXTERNAL LLM -->
+  <g transform="translate(934, 56)">
+    <!-- Database Box -->
+    <rect width="238" height="176" fill="#0B1628" stroke="#38BDF8" stroke-opacity="0.55"/>
+    <rect width="238" height="3" fill="#38BDF8"/>
+    <text x="16" y="26" fill="#7DD3FC" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">04 / PERSISTENCE</text>
+    <text x="16" y="50" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="16" font-weight="700">双引擎关系型存储</text>
+    <rect x="16" y="68" width="206" height="40" fill="#091D29" stroke="#10B981" stroke-opacity="0.45"/>
+    <text x="26" y="85" fill="#6EE7B7" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600">SQLite 宿主机数据卷</text>
+    <text x="26" y="100" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="10">./data:/data (ECS 已验证)</text>
+
+    <rect x="16" y="118" width="206" height="40" fill="#0D1C36" stroke="#38BDF8" stroke-opacity="0.4"/>
+    <text x="26" y="135" fill="#93C5FD" font-family="system-ui, sans-serif" font-size="11.5" font-weight="600">MySQL 8.4 Compose</text>
+    <text x="26" y="150" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="10">utf8mb4 · 可配置切换</text>
+
+    <!-- External LLM Box -->
+    <g transform="translate(0, 194)">
+      <rect width="238" height="148" fill="#14132C" stroke="#A78BFA" stroke-opacity="0.55"/>
+      <rect width="238" height="3" fill="#A78BFA"/>
+      <text x="16" y="26" fill="#C4B5FD" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">05 / AI PROVIDER</text>
+      <text x="16" y="50" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="16" font-weight="700">OpenAI 兼容大模型</text>
+      <text x="16" y="76" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="11.5">• 服务端按需调用（零假回复）</text>
+      <text x="16" y="98" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="11.5">• Chat &amp; Responses 双协议</text>
+      <text x="16" y="120" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="10.5">SHA-256 30min Cache · Key Isolated</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 328" width="1200" height="328" fill="none">
+  <defs>
+    <linearGradient id="c1" x1="0" y1="0" x2="640" y2="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#071B1A"/>
+      <stop offset="100%" stop-color="#0B1526"/>
+    </linearGradient>
+    <linearGradient id="c2" x1="0" y1="0" x2="536" y2="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B162A"/>
+      <stop offset="100%" stop-color="#0D1D36"/>
+    </linearGradient>
+    <linearGradient id="c3" x1="0" y1="0" x2="536" y2="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14132C"/>
+      <stop offset="100%" stop-color="#0C1527"/>
+    </linearGradient>
+    <linearGradient id="c4" x1="0" y1="0" x2="640" y2="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A1926"/>
+      <stop offset="100%" stop-color="#092128"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Card 1: Top Left Wide (640x154) -->
+  <g transform="translate(0, 0)">
+    <rect width="640" height="154" fill="url(#c1)" stroke="#1E3A3A" stroke-width="1"/>
+    <rect width="640" height="3" fill="#10B981"/>
+    <text x="26" y="30" fill="#34D399" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="2">01 // SIX-STAGE CLOSED LOOP</text>
+    <text x="26" y="58" fill="#F8FAFC" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="21" font-weight="700">全链路城市绿色出行积分闭环</text>
+    <text x="26" y="82" fill="#94A3B8" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13">打通市民出行上报、碳减排核算、积分台账、商城兑换、商户核销与平台清算全生命周期</text>
+
+    <!-- 6-Stage Mini Flow Strip -->
+    <g transform="translate(26, 102)" font-family="system-ui, -apple-system, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600">
+      <rect x="0" y="0" width="84" height="30" fill="#0B2922" stroke="#10B981" stroke-opacity="0.6"/>
+      <text x="42" y="19" text-anchor="middle" fill="#6EE7B7">记录出行</text>
+      <path d="M88 15 H98 M95 11 L99 15 L95 19" stroke="#34D399" stroke-width="1.5"/>
+
+      <rect x="102" y="0" width="84" height="30" fill="#0B2534" stroke="#06B6D4" stroke-opacity="0.6"/>
+      <text x="144" y="19" text-anchor="middle" fill="#67E8F9">减排核算</text>
+      <path d="M190 15 H200 M197 11 L201 15 L197 19" stroke="#38BDF8" stroke-width="1.5"/>
+
+      <rect x="204" y="0" width="84" height="30" fill="#0E203C" stroke="#3B82F6" stroke-opacity="0.6"/>
+      <text x="246" y="19" text-anchor="middle" fill="#93C5FD">积分入账</text>
+      <path d="M292 15 H302 M299 11 L303 15 L299 19" stroke="#60A5FA" stroke-width="1.5"/>
+
+      <rect x="306" y="0" width="84" height="30" fill="#1C193E" stroke="#8B5CF6" stroke-opacity="0.6"/>
+      <text x="348" y="19" text-anchor="middle" fill="#C4B5FD">商城兑换</text>
+      <path d="M394 15 H404 M401 11 L405 15 L401 19" stroke="#A78BFA" stroke-width="1.5"/>
+
+      <rect x="408" y="0" width="84" height="30" fill="#291F12" stroke="#F59E0B" stroke-opacity="0.6"/>
+      <text x="450" y="19" text-anchor="middle" fill="#FCD34D">商户核销</text>
+      <path d="M496 15 H506 M503 11 L507 15 L503 19" stroke="#FBBF24" stroke-width="1.5"/>
+
+      <rect x="510" y="0" width="78" height="30" fill="#059669"/>
+      <text x="549" y="19" text-anchor="middle" fill="#FFFFFF">平台清算</text>
+    </g>
+  </g>
+
+  <!-- Card 2: Top Right (540x154) -->
+  <g transform="translate(660, 0)">
+    <rect width="540" height="154" fill="url(#c2)" stroke="#1E324D" stroke-width="1"/>
+    <rect width="540" height="3" fill="#38BDF8"/>
+    <text x="26" y="30" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="2">02 // FINANCIAL CONSISTENCY</text>
+    <text x="26" y="58" fill="#F8FAFC" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="21" font-weight="700">财务级整数账本与强幂等机制</text>
+    <text x="26" y="82" fill="#94A3B8" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13">消除浮点精度误差，事务条件扣减库存与积分，全量流水可对账审计</text>
+
+    <g transform="translate(26, 102)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">
+      <rect x="0" y="0" width="114" height="30" fill="#0F233A" stroke="#38BDF8" stroke-opacity="0.45"/>
+      <text x="57" y="19" text-anchor="middle" fill="#BAE6FD">INT m / g / pts</text>
+
+      <rect x="124" y="0" width="114" height="30" fill="#0F233A" stroke="#38BDF8" stroke-opacity="0.45"/>
+      <text x="181" y="19" text-anchor="middle" fill="#BAE6FD">IDEMPOTENT</text>
+
+      <rect x="248" y="0" width="114" height="30" fill="#0F233A" stroke="#38BDF8" stroke-opacity="0.45"/>
+      <text x="305" y="19" text-anchor="middle" fill="#BAE6FD">RULE SNAPSHOT</text>
+
+      <rect x="372" y="0" width="116" height="30" fill="#0F233A" stroke="#38BDF8" stroke-opacity="0.45"/>
+      <text x="430" y="19" text-anchor="middle" fill="#BAE6FD">TX OUTBOX</text>
+    </g>
+  </g>
+
+  <!-- Card 3: Bottom Left (540x154) -->
+  <g transform="translate(0, 174)">
+    <rect width="540" height="154" fill="url(#c3)" stroke="#2E2656" stroke-width="1"/>
+    <rect width="540" height="3" fill="#A78BFA"/>
+    <text x="26" y="30" fill="#C4B5FD" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="2">03 // EVIDENCE-DRIVEN AI</text>
+    <text x="26" y="58" fill="#F8FAFC" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="21" font-weight="700">三大真实业务节点 AI 深度融合</text>
+    <text x="26" y="82" fill="#94A3B8" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13">服务端统一适配 OpenAI 兼容模型，强制事实证据绑定与防提示词注入</text>
+
+    <g transform="translate(26, 102)" font-family="system-ui, -apple-system, 'PingFang SC', sans-serif" font-size="11.5" font-weight="600">
+      <rect x="0" y="0" width="154" height="30" fill="#1F1942" stroke="#A78BFA" stroke-opacity="0.5"/>
+      <text x="77" y="19" text-anchor="middle" fill="#DDD6FE">双轨出行助手</text>
+
+      <rect x="166" y="0" width="154" height="30" fill="#1F1942" stroke="#A78BFA" stroke-opacity="0.5"/>
+      <text x="243" y="19" text-anchor="middle" fill="#DDD6FE">商城画像好物推荐</text>
+
+      <rect x="332" y="0" width="156" height="30" fill="#1F1942" stroke="#A78BFA" stroke-opacity="0.5"/>
+      <text x="410" y="19" text-anchor="middle" fill="#DDD6FE">工单证据链 AI 核查</text>
+    </g>
+  </g>
+
+  <!-- Card 4: Bottom Right Wide (640x154) -->
+  <g transform="translate(560, 174)">
+    <rect width="640" height="154" fill="url(#c4)" stroke="#1B3C48" stroke-width="1"/>
+    <rect width="640" height="3" fill="#2DD4BF"/>
+    <text x="26" y="30" fill="#5EEAD4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="2">04 // CLOUD-NATIVE PACKAGING</text>
+    <text x="26" y="58" fill="#F8FAFC" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="21" font-weight="700">前后端同源打包与云端容器化运维</text>
+    <text x="26" y="82" fill="#94A3B8" font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="13">Web 与 Worker 双容器编排、Git 版本化镜像标签、数据卷与 HTTPS 回环安全隔离</text>
+
+    <g transform="translate(26, 102)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600">
+      <rect x="0" y="0" width="140" height="30" fill="#0B2930" stroke="#2DD4BF" stroke-opacity="0.5"/>
+      <text x="70" y="19" text-anchor="middle" fill="#99F6E4">DOCKER COMPOSE</text>
+
+      <rect x="152" y="0" width="140" height="30" fill="#0B2930" stroke="#2DD4BF" stroke-opacity="0.5"/>
+      <text x="222" y="19" text-anchor="middle" fill="#99F6E4">HEALTHCHECK 15s</text>
+
+      <rect x="304" y="0" width="136" height="30" fill="#0B2930" stroke="#2DD4BF" stroke-opacity="0.5"/>
+      <text x="372" y="19" text-anchor="middle" fill="#99F6E4">HTTPS PROXY</text>
+
+      <rect x="452" y="0" width="136" height="30" fill="#0B2930" stroke="#2DD4BF" stroke-opacity="0.5"/>
+      <text x="520" y="19" text-anchor="middle" fill="#99F6E4">SQLITE / MYSQL8</text>
+    </g>
+  </g>
+</svg>
