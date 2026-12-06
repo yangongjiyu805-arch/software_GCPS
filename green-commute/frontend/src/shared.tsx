@@ -15,8 +15,8 @@ export const pageNames = {
 export type Page = keyof typeof pageNames;
 export const rolePages: Record<Role, readonly Page[]> = {
   resident: ['dashboard', 'journey', 'mall', 'wallet', 'orders', 'support', 'assistant'],
-  merchant: ['merchant', 'merchant-products', 'merchant-inventory', 'merchant-orders', 'merchant-settlements', 'support', 'assistant'],
-  admin: ['admin', 'admin-merchants', 'admin-settlements', 'admin-rules', 'admin-events', 'accounts', 'support', 'assistant'],
+  merchant: ['merchant', 'merchant-products', 'merchant-inventory', 'merchant-orders', 'merchant-settlements', 'support'],
+  admin: ['admin', 'admin-merchants', 'admin-settlements', 'admin-rules', 'admin-events', 'accounts', 'support'],
 };
 
 interface Workspace {
